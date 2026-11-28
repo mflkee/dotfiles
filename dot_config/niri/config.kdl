@@ -368,10 +368,14 @@ window-rule {
 // Игры Steam/Proton (X11 через xwayland-satellite) — фуллскрин и НЕ плавающие.
 // Плавающее окно игры перекрывает раскладку, не сворачивается и плохо ведёт
 // себя с фокусом/вводом; в фуллскрине переключение воркспейсов работает.
+// Открываем на внешнем мониторе (HDMI-A-1) и сразу с фокусом: при двух выводах
+// фокус оставался на другом воркспейсе, и Wine-игра игнорировала ввод.
 window-rule {
     match app-id=r#"^steam_app_\d+$"#
+    open-on-output "HDMI-A-1"
     open-floating false
     open-fullscreen true
+    open-focused true
 }
 
 // Матовое стекло для терминала (ghostty: background-opacity = 0.88).
