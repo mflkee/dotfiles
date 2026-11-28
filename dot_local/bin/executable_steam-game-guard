@@ -24,6 +24,41 @@ clear_state() { rm -f "$STATE"; }
 
 game_running() { pgrep -f 'SteamLaunch AppId=' >/dev/null 2>&1; }
 
+game_appid() { pgrep -af 'SteamLaunch AppId=' | grep -oE 'AppId=[0-9]+' | head -1 | cut -d= -f2; }
+
+# niri may report a window as focused while Xwayland/xwayland-satellite never
+# gives it the X11 input focus. Then Wine games ignore both keyboard and pad
+# (they poll XInput, but the game is "not active"). Forcing focus via niri
+# fixes it: niri sets both the Wayland and the X11 focus.
+focus_game_window() {
+    local appid=$1 tries=${2:-20} wid i sock
+    command -v niri >/dev/null 2>&1 || return 0
+    sock="${NIRI_SOCKET:-$(ls "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"/niri.*.sock 2>/dev/null | head -1)}"
+    [ -n "$sock" ] || return 0
+    export NIRI_SOCKET="$sock"
+    for i in $(seq 1 "$tries"); do
+        wid=$(niri msg --json windows 2>/dev/null | python3 -c '
+import json, sys
+want = sys.argv[1]
+try:
+    windows = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for w in windows:
+    if str(w.get("app_id", "")) == want:
+        print(w.get("id"))
+        break
+' "steam_app_${appid}" 2>/dev/null)
+        if [ -n "$wid" ]; then
+            if niri msg action focus-window --id "$wid" >/dev/null 2>&1; then
+                log "game window focused (niri id $wid)"
+                return 0
+            fi
+        fi
+        sleep 1
+    done
+}
+
 restore() {
     if [ "$stopped_stt" = 1 ]; then
         systemctl --user start "$SVC" && log "restored: started $SVC"
