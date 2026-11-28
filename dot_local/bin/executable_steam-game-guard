@@ -91,6 +91,10 @@ while :; do
         idle=0
         if [ "$active" = 0 ]; then
             active=1
+            appid=$(game_appid)
+            if [ -n "$appid" ]; then
+                ( focus_game_window "$appid" 20 ) &
+            fi
             if [ -z "$prev_profile" ]; then
                 prev_profile=$(powerprofilesctl get 2>/dev/null || true)
             fi
