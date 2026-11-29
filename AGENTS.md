@@ -269,6 +269,16 @@ ssh mkair-server-tmn "journalctl -u nut-monitor -f"  # лог upsmon
 - **Критично**: один конфиг = один ключ = **одно активное устройство одновременно** (у провайдера лимит до 5 устройств, но шарение одного ключа ведёт к «качелям»/лагам по всей сети). Для каждого устройства — свой конфиг/ключ. После разбора 2026-09-24: VPN на ноутах выключен (`disabled`), дом работает на Keenetic.
 - **Пакеты**: `amneziawg-linux` (модуль ядра), `amneziawg-tools` (`awg-quick`), `amneziawg-go` (userspace, опционально). Нужен `openresolv` (иначе `resolvconf: command not found`).
 
+## dsync web panel
+
+- Локальная панель флота: `~/projects/dsync/web` (Next.js + BFF над `dsync`),
+  `http://127.0.0.1:3133` (3131/3132 заняты awgq-web).
+- Автозапуск: user-юнит `dsync-web.service` (в dotfiles), включается
+  `run_onchange_after_enable-dsync-web.sh` на archlinux-notebook; linger уже
+  включён. Логи: `journalctl --user -u dsync-web`.
+- После обновления исходников панели: `cd ~/projects/dsync/web && pnpm build`
+  и `systemctl --user restart dsync-web`.
+
 ## netbird-guard — самовосстановление mesh-интерфейса
 
 - **Симптом (2026-11-27)**: `netbird status` показывает `Connected` и NetBird IP,

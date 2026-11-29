@@ -1,0 +1,19 @@
+[Unit]
+Description=dsync fleet web panel (local BFF over dsync CLI)
+Documentation=file://%h/projects/dsync/web/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/dsync/web
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=NODE_ENV=production
+ExecStartPre=/usr/bin/test -f %h/projects/dsync/web/.next/BUILD_ID
+ExecStart=/usr/bin/node %h/projects/dsync/web/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3133
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target
