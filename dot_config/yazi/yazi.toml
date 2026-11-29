@@ -14,7 +14,7 @@ max_height = 1800
 # Какой опенер для каких файлов — задаётся в [open] через use = "имя".
 [opener]
 edit = [
-	{ run = "${EDITOR:-vi} %s", desc = "$EDITOR", block = true, for = "unix" },
+	{ run = "${EDITOR:-vi} %s", desc = "nvim ($EDITOR)", block = true, for = "unix" },
 ]
 zathura = [
 	{ run = "zathura %s", desc = "Zathura (PDF)", orphan = true },
@@ -29,6 +29,11 @@ mpv = [
 ]
 libreoffice = [
 	{ run = "libreoffice %s", desc = "LibreOffice", orphan = true },
+]
+# HTML: по умолчанию в браузер (xdg-open → zen.desktop из craft-defaults.sh);
+# nvim доступен через меню `O` / `<S-Enter>` (open --interactive).
+browser = [
+	{ run = "xdg-open %s", desc = "Браузер (xdg-open)", orphan = true },
 ]
 
 # ── Craft App Suite (ArtCraft) ───────────────────────────────────────────────
@@ -166,6 +171,11 @@ prepend_rules = [
 	{ url = "*.ppt", use = "libreoffice" },
 	{ url = "*.odp", use = "libreoffice" },
 	{ url = "*.odg", use = "libreoffice" },
+
+	# ── HTML: браузер по умолчанию; O / <S-Enter> → меню «Браузер / nvim» ──
+	{ url = "*.html", use = [ "browser", "edit" ] },
+	{ url = "*.htm", use = [ "browser", "edit" ] },
+	{ url = "*.xhtml", use = [ "browser", "edit" ] },
 
 	# ── текст и код → редактор (последним, чтобы не перехватить csv/tsv/tex) ──
 	{ mime = "text/*", use = "edit" },
