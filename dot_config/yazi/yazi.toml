@@ -35,6 +35,21 @@ libreoffice = [
 browser = [
 	{ run = "xdg-open %s", desc = "Браузер (xdg-open)", orphan = true },
 ]
+# Markdown: nvim по умолчанию; в меню `O` — Obsidian и рендер glow.
+obsidian = [
+	{ run = "~/.config/yazi/open-in-obsidian.sh %s", desc = "Obsidian", orphan = true },
+]
+glow = [
+	{ run = "glow -p %s", desc = "glow (просмотр)", block = true },
+]
+# Просмотр текста/логов в bat (пагинация, подсветка) — альтернатива nvim.
+bat = [
+	{ run = "bat --paging=always %s", desc = "bat (просмотр)", block = true },
+]
+# Альтернативный редактор растровой графики.
+gimp = [
+	{ run = "gimp %s", desc = "GIMP", orphan = true },
+]
 
 # ── Craft App Suite (ArtCraft) ───────────────────────────────────────────────
 # Приложения ставит ArtCraft Launcher (AppImage в ~/Applications), ассоциации
@@ -59,38 +74,38 @@ cadcraft     = [ { run = "gtk-launch ai.storyteller.cadcraft %s || xdg-open %s",
 [open]
 prepend_rules = [
 	# ── Craft App Suite ──
-	# WordCraft: документы
-	{ url = "*.doc", use = "wordcraft" },
-	{ url = "*.docx", use = "wordcraft" },
-	{ url = "*.docm", use = "wordcraft" },
-	{ url = "*.dot", use = "wordcraft" },
-	{ url = "*.dotx", use = "wordcraft" },
-	{ url = "*.dotm", use = "wordcraft" },
-	{ url = "*.odt", use = "wordcraft" },
-	{ url = "*.rtf", use = "wordcraft" },
-	{ url = "*.tex", use = "wordcraft" },
+	# WordCraft: документы (в меню O — LibreOffice)
+	{ url = "*.doc", use = [ "wordcraft", "libreoffice" ] },
+	{ url = "*.docx", use = [ "wordcraft", "libreoffice" ] },
+	{ url = "*.docm", use = [ "wordcraft", "libreoffice" ] },
+	{ url = "*.dot", use = [ "wordcraft", "libreoffice" ] },
+	{ url = "*.dotx", use = [ "wordcraft", "libreoffice" ] },
+	{ url = "*.dotm", use = [ "wordcraft", "libreoffice" ] },
+	{ url = "*.odt", use = [ "wordcraft", "libreoffice" ] },
+	{ url = "*.rtf", use = [ "wordcraft", "libreoffice" ] },
+	{ url = "*.tex", use = [ "wordcraft", "edit" ] },
 
-	# DeckCraft: презентации
-	{ url = "*.pptx", use = "deckcraft" },
-	{ url = "*.pptm", use = "deckcraft" },
-	{ url = "*.potx", use = "deckcraft" },
-	{ url = "*.potm", use = "deckcraft" },
-	{ url = "*.ppsx", use = "deckcraft" },
-	{ url = "*.ppsm", use = "deckcraft" },
+	# DeckCraft: презентации (в меню O — LibreOffice)
+	{ url = "*.pptx", use = [ "deckcraft", "libreoffice" ] },
+	{ url = "*.pptm", use = [ "deckcraft", "libreoffice" ] },
+	{ url = "*.potx", use = [ "deckcraft", "libreoffice" ] },
+	{ url = "*.potm", use = [ "deckcraft", "libreoffice" ] },
+	{ url = "*.ppsx", use = [ "deckcraft", "libreoffice" ] },
+	{ url = "*.ppsm", use = [ "deckcraft", "libreoffice" ] },
 
-	# GridCraft: таблицы
-	{ url = "*.xlsx", use = "gridcraft" },
-	{ url = "*.xlsm", use = "gridcraft" },
-	{ url = "*.xlsb", use = "gridcraft" },
-	{ url = "*.ods", use = "gridcraft" },
-	{ url = "*.csv", use = "gridcraft" },
-	{ url = "*.tsv", use = "gridcraft" },
+	# GridCraft: таблицы (в меню O — LibreOffice)
+	{ url = "*.xlsx", use = [ "gridcraft", "libreoffice" ] },
+	{ url = "*.xlsm", use = [ "gridcraft", "libreoffice" ] },
+	{ url = "*.xlsb", use = [ "gridcraft", "libreoffice" ] },
+	{ url = "*.ods", use = [ "gridcraft", "libreoffice" ] },
+	{ url = "*.csv", use = [ "gridcraft", "libreoffice" ] },
+	{ url = "*.tsv", use = [ "gridcraft", "libreoffice" ] },
 
-	# PdfCraft / VectorCraft: только рабочие форматы; просмотр pdf → zathura
-	{ url = "*.pdf", use = "zathura" },
+	# PdfCraft / VectorCraft: просмотр pdf → zathura, редактор — в меню O
+	{ url = "*.pdf", use = [ "zathura", "pdfcraft" ] },
 	{ url = "*.fig", use = "figcraft" },
-	{ url = "*.svg", use = "imv" },
-	{ url = "*.svgz", use = "imv" },
+	{ url = "*.svg", use = [ "imv", "vectorcraft" ] },
+	{ url = "*.svgz", use = [ "imv", "vectorcraft" ] },
 
 	# LightCraft: RAW (раньше, чем растровые ниже)
 	{ url = "*.dng", use = "lightcraft" },
@@ -104,16 +119,16 @@ prepend_rules = [
 	{ url = "*.rw", use = "lightcraft" },
 	{ url = "*.pef", use = "lightcraft" },
 
-	# Просмотр фото → imv; редактируемые форматы → PhotoCraft
-	{ url = "*.png", use = "imv" },
-	{ url = "*.jpg", use = "imv" },
-	{ url = "*.jpeg", use = "imv" },
-	{ url = "*.jfif", use = "imv" },
-	{ url = "*.tif", use = "imv" },
-	{ url = "*.tiff", use = "imv" },
-	{ url = "*.webp", use = "imv" },
-	{ url = "*.gif", use = "imv" },
-	{ url = "*.bmp", use = "imv" },
+	# Просмотр фото → imv; в меню O — GIMP для правки
+	{ url = "*.png", use = [ "imv", "gimp" ] },
+	{ url = "*.jpg", use = [ "imv", "gimp" ] },
+	{ url = "*.jpeg", use = [ "imv", "gimp" ] },
+	{ url = "*.jfif", use = [ "imv", "gimp" ] },
+	{ url = "*.tif", use = [ "imv", "gimp" ] },
+	{ url = "*.tiff", use = [ "imv", "gimp" ] },
+	{ url = "*.webp", use = [ "imv", "gimp" ] },
+	{ url = "*.gif", use = [ "imv", "gimp" ] },
+	{ url = "*.bmp", use = [ "imv", "gimp" ] },
 	{ url = "*.avif", use = "imv" },
 	{ url = "*.heic", use = "imv" },
 	{ url = "*.heif", use = "imv" },
@@ -127,14 +142,14 @@ prepend_rules = [
 	{ url = "*.pnm", use = "imv" },
 	{ url = "*.tga", use = "imv" },
 
-	# PhotoCraft: рабочие форматы редакторов (imv их не читает)
-	{ url = "*.psd", use = "photocraft" },
-	{ url = "*.psb", use = "photocraft" },
+	# PhotoCraft: рабочие форматы редакторов (imv их не читает; O → GIMP)
+	{ url = "*.psd", use = [ "photocraft", "gimp" ] },
+	{ url = "*.psb", use = [ "photocraft", "gimp" ] },
 	{ url = "*.kra", use = "photocraft" },
 	{ url = "*.ora", use = "photocraft" },
 	{ url = "*.pdn", use = "photocraft" },
-	{ url = "*.exr", use = "photocraft" },
-	{ url = "*.hdr", use = "photocraft" },
+	{ url = "*.exr", use = [ "photocraft", "gimp" ] },
+	{ url = "*.hdr", use = [ "photocraft", "gimp" ] },
 
 	# видео и аудио → mpv
 	{ url = "*.mp4", use = "mpv" },
@@ -172,17 +187,25 @@ prepend_rules = [
 	{ url = "*.odp", use = "libreoffice" },
 	{ url = "*.odg", use = "libreoffice" },
 
+	# ── Markdown: nvim по умолчанию; O → Obsidian / glow ──
+	{ url = "*.md", use = [ "edit", "obsidian", "glow" ] },
+	{ url = "*.markdown", use = [ "edit", "obsidian", "glow" ] },
+	{ url = "*.mdown", use = [ "edit", "obsidian", "glow" ] },
+	{ url = "*.mdx", use = [ "edit", "obsidian", "glow" ] },
+
 	# ── HTML: браузер по умолчанию; O / <S-Enter> → меню «Браузер / nvim» ──
 	{ url = "*.html", use = [ "browser", "edit" ] },
 	{ url = "*.htm", use = [ "browser", "edit" ] },
 	{ url = "*.xhtml", use = [ "browser", "edit" ] },
 
 	# ── текст и код → редактор (последним, чтобы не перехватить csv/tsv/tex) ──
+	{ url = "*.txt", use = [ "edit", "bat" ] },
+	{ url = "*.log", use = [ "edit", "bat" ] },
 	{ mime = "text/*", use = "edit" },
 	{ url = "*.json", use = "edit" },
 	{ url = "*.jsonc", use = "edit" },
 	{ url = "*.yaml", use = "edit" },
 	{ url = "*.yml", use = "edit" },
 	{ url = "*.toml", use = "edit" },
-	{ url = "*.xml", use = "edit" },
+	{ url = "*.xml", use = [ "edit", "browser" ] },
 ]
