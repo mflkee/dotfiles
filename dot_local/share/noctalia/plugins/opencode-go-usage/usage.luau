@@ -26,8 +26,9 @@
 --   таймауту-сторожу в update(), поэтому «залипнуть» не может.
 --
 -- v1.6: бар сверяется с фактическим плательщиком (`billing --follow` раз в
---   5 минут) и не даёт двойному клику отменить переключение. Раньше current
---   мог указывать на kim, пока запущенный opencode списывал mfl.
+--   5 минут) и не даёт двойному клику отменить переключение. Плательщик в V2 —
+--   аккаунт активного консольного креда (integration "opencode"), а не Go API
+--   key. Раньше current мог указывать на kim, пока opencode списывал mfl.
 
 local API = "https://opencode.ai/console/api/go/status"
 local BASE_DIR = noctalia.expandPath("~/.config/opencode-go")
@@ -164,11 +165,11 @@ local function accountDisplay(name)
   return name:upper()
 end
 
--- У аккаунта есть привязанный Go-ключ? Без accounts/<name>.go переключение
--- бессмысленно: Go-лимит продолжит списываться с активного ключа другого
--- аккаунта, и billing_follow вернёт current обратно.
-local function hasGoKey(name)
-  return noctalia.fileExists(ACCOUNTS_DIR .. "/" .. name .. ".go")
+-- У аккаунта есть привязанный консольный вход (V2)? Без accounts/<name>.cli
+-- провайдер opencode-go продолжит ходить через прежний аккаунт: Go API key
+-- (accounts/<name>.go) в V2 на inference не влияет.
+local function hasCliCred(name)
+  return noctalia.fileExists(ACCOUNTS_DIR .. "/" .. name .. ".cli")
 end
 
 -- Аккаунт, который надо чинить/логинить: активный, если он существует,
@@ -231,12 +232,11 @@ local function launchLogin(name)
   openTerminal(command)
 end
 
--- Логин Go-ключа: opencode auth login требует интерактивный TTY, поэтому
--- только терминал. Скрипт сам открывает страницу API-ключей в браузере.
-local function launchLoginGo(name)
+-- Логин консольного входа аккаунта (V2): opencode auth login интерактивный,
+-- поэтому только терминал; он сам откроет браузер.
+local function launchLoginCli(name)
   local tool = noctalia.expandPath("~/.local/bin/opencode-go-auth")
-  -- Плагин уже открыл страницу ключей; не открываем вторую вкладку.
-  local command = "OPENCODE_GO_NO_BROWSER=1 " .. shQuote(tool) .. " login-go " .. shQuote(name)
+  local command = shQuote(tool) .. " login-cli " .. shQuote(name)
     .. "; printf '\\nГотово. Нажми Enter, чтобы закрыть…'; read -r _"
   openTerminal(command)
 end
@@ -403,6 +403,11 @@ local function runSwitch(target)
       local text = resultText(result)
       noctalia.notifyError("OpenCode Go", "не удалось переключить на " .. target:upper()
         .. (text ~= "" and (": " .. text) or ""))
+      -- Консольный вход протух/не привязан — сразу открываем терминал с
+      -- login-cli, иначе пользователь останется с текстом ошибки.
+      if text:find("login%-cli") ~= nil then
+        launchLoginCli(target)
+      end
     end
     -- Перечитываем лимиты уже нового аккаунта. Если запрос ещё летит,
     -- fetch отложится (pendingFetch), а не потеряется.
@@ -857,7 +862,7 @@ function update()
   end
   if now - lastAttempt >= REFRESH_SECONDS then
     -- Раз в цикл сверяем current с фактическим плательщиком (Go-ключом):
-    -- внешние переключения и login-go не всегда доходят до бара.
+    -- внешние переключения и login-cli не всегда доходят до бара.
     if now - lastBillingAt >= REFRESH_SECONDS then
       runBillingFollow(fetch)
     else
@@ -911,14 +916,14 @@ function onClick()
 
   local target = nextAccount()
 
-  -- 2. Есть куда переключаться, но у цели нет Go-ключа: само переключение
-  -- вернётся на текущего плательщика. Открываем API-ключи + login-go.
-  if target ~= nil and target ~= activeAccount and not hasGoKey(target) then
+  -- 2. Есть куда переключаться, но у цели нет консольного входа: в V2 именно
+  -- он определяет плательщика, поэтому само переключение не сработает.
+  if target ~= nil and target ~= activeAccount and not hasCliCred(target) then
     if not canFix then return end
     openUrl(ACCOUNT_URL)
-    launchLoginGo(target)
+    launchLoginCli(target)
     noctalia.notify("OpenCode Go",
-      "у «" .. accountDisplay(target) .. "» нет Go-ключа — открыл консоль и терминал")
+      "у «" .. accountDisplay(target) .. "» нет консольного входа — открыл консоль и терминал")
     return
   end
 

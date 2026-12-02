@@ -67,7 +67,7 @@ end
 
 -- ── stubs ────────────────────────────────────────────────────────────────────
 local H = { pending = nil, stream = nil, streams = {}, done = nil, timeout = nil, asyncFails = false,
-  notified = {}, errors = {}, logs = {}, noCreds = false, accountExpiry = nil, noGoKey = nil }
+  notified = {}, errors = {}, logs = {}, noCreds = false, accountExpiry = nil, noCli = nil }
 local widget = { text = nil, color = nil, tooltip = nil }
 
 local function make_noctalia(cfg)
@@ -102,9 +102,9 @@ local function make_noctalia(cfg)
     listDir = function() if H.oneAccount then return { "a.json" } end return { "a.json", "b.json" } end,
     fileExists = function(p)
       if H.oneAccount and tostring(p):find("b%.json$") then return false end
-      if H.noGoKey then
-        local n = tostring(p):match("accounts/([%w_%-]+)%.go$")
-        if n and H.noGoKey[n] then return false end
+      if H.noCli then
+        local n = tostring(p):match("accounts/([%w_%-]+)%.cli$")
+        if n and H.noCli[n] then return false end
       end
       return true
     end,
@@ -119,7 +119,7 @@ end
 local function newWidget(cfg)
   H.pending, H.stream, H.done, H.timeout, H.asyncFails = nil, nil, nil, nil, false
   H.streams = {}
-  H.notified, H.errors, H.logs, H.noCreds, H.accountExpiry, H.noGoKey = {}, {}, {}, false, nil, nil
+  H.notified, H.errors, H.logs, H.noCreds, H.accountExpiry, H.noCli = {}, {}, {}, false, nil, nil
   H.accountLabels = nil
   H.oneAccount = false
   widget.text, widget.color, widget.tooltip = nil, nil, nil
@@ -263,14 +263,14 @@ os.time = realTime
 check("метка вернулась к активному", w6e.widget.text:find("B…") == nil)
 check("нет тегов", w6e.widget.text:find("[<>]") == nil)
 
-print("### 6f: у цели нет Go-ключа -> консоль + login-go, без use")
+print("### 6f: у цели нет консольного входа -> консоль + login-cli, без use")
 local w6f = newWidget()
-H.noGoKey = { b = true }
+H.noCli = { b = true }
 respond(meters(0, 0, 0))
 w6f.onClick()
 local all6f = table.concat(H.streams, " ")
 check("открыта страница API-ключей", all6f:find("xdg%-open") ~= nil and all6f:find("api%-keys") ~= nil)
-check("запущен login-go b", all6f:find("login%-go") ~= nil and all6f:find("'b'") ~= nil)
+check("запущен login-cli b", all6f:find("login%-cli") ~= nil and all6f:find("'b'") ~= nil)
 check("use не запускался", all6f:find(" use ") == nil)
 check("есть уведомление", #H.notified >= 1)
 

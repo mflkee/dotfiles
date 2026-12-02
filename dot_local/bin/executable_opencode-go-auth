@@ -42,20 +42,21 @@
 #   OPENCODE_GO_ORG_A/TOKEN_A/EXPIRES_A, … и легаси-переменные активного
 #   (OPENCODE_GO_ORG/TOKEN/EXPIRES_AT) для старых машин.
 #
-# ВАЖНО (2026-11-24): лимит Go списывается с активного креда интеграции
-# "opencode-go" (ключ oc_sk_…/sk-…), а НЕ с консольного OAuth-креда
-# (интеграция "opencode"). Проверено: console=a + Go-ключ b → расход ушёл в b.
-# Поэтому аккаунт в баре = аккаунт активного Go-ключа: `billing` определяет его
-# по метрам и (--follow) чинит current; `use` переключает Go-ключ, если он
-# привязан (`link-go`), иначе отказывается врать и оставляет current на
-# фактическом плательщике.
+# ВАЖНО (2026-12-02, OpenCode V2): провайдер opencode-go ходит активным
+# консольным кредом интеграции "opencode" (OAuth) и его x-opencode-org-id —
+# это видно в `opencode api GET /api/provider`. Go API key (интеграция
+# "opencode-go", accounts/<name>.go) — легаси и на inference V2 не влияет.
+# Поэтому аккаунт в баре = accounts/<name>.cli, чей консольный кред активен:
+# `billing` определяет его по БД + метрам, `use/apply/auto` переключают именно
+# его. Если консольный вход протух (401), переключение отказывает и current
+# остаётся на фактическом плательщике — иначе бар показывал бы kim, а расход
+# шёл через mfl (баг 27.11–02.12).
 #
-# v2.1 (2026-12-02): переключение Go-ключа — обязательное условие смены current.
-# `use/apply/auto/login-go` сначала зовут `opencode auth switch opencode-go`
-# (это же событие подхватывает уже запущенный сервер opencode) и только потом
-# двигают current. `billing_follow` больше не доверяет кэшу от другого креда:
-# раньше `use b` при неудачном запросе метрик откатывался обратно на a, и бар
-# «не переключался». `auto` пропускает аккаунты без привязанного Go-ключа.
+# v2.1 (2026-12-02): mandatory console switch. `use/apply/auto` сначала зовут
+# `opencode auth switch opencode <cred>`; при ошибке (нет `.cli`, needs_auth,
+# 401) current НЕ двигается. `billing_follow` не доверяет кэшу от другого
+# креда, `auto` пропускает аккаунты без живого консольного входа. Легаси
+# Go-ключ переключается best-effort и на V2-выбор не влияет.
 set -euo pipefail
 
 SERVER="${OPENCODE_GO_SERVER:-https://opencode.ai/console}"
@@ -235,9 +236,31 @@ linked_creds() {
   done 2>/dev/null || true
 }
 
-# Статус конкретного креда: ok | needs_auth | пусто (нет такого)
+# Статус конкретного креда: ok | needs_auth | пусто (нет такого).
+# `opencode auth list` не всегда проверяет неактивные креды (status=null),
+# поэтому для привязанного аккаунта дополнительно дёргаем консоль его
+# access-токеном: 401/403 = needs_auth, 200 = ok. Иначе `use a` уводил
+# провайдера на мёртвый OAuth, и расход молча оставался на b.
 cred_status() {
-  console_creds | awk -F'\t' -v id="$1" '$1 == id { print $3; exit }'
+  local id="$1" st name tok org code
+  st="$(console_creds | awk -F'\t' -v id="$1" '$1 == id { print $3; exit }')"
+  [ "$st" = "needs_auth" ] && { printf 'needs_auth'; return 0; }
+
+  name="$(account_of_cli_cred "$id" 2>/dev/null || true)"
+  if [ -n "$name" ] && command -v sqlite3 >/dev/null 2>&1; then
+    tok="$(sqlite3 "$(db_path)" "select json_extract(value,'\$.access') from credential where id='$id';" 2>/dev/null || true)"
+    org="$(account_field "$name" org_id 2>/dev/null || true)"
+    if [ -n "$tok" ] && [ -n "$org" ]; then
+      code="$(curl -sS -o /dev/null -m 8 -w '%{http_code}' \
+        -H "Authorization: Bearer $tok" -H "x-org-id: $org" \
+        -H 'Accept: application/json' -H "User-Agent: $UA" "$API" 2>/dev/null || true)"
+      case "$code" in
+        401|403) printf 'needs_auth'; return 0 ;;
+        200) printf 'ok'; return 0 ;;
+      esac
+    fi
+  fi
+  printf '%s' "$st"
 }
 
 # ── Go-ключ: что реально списывает лимит ─────────────────────────────────────
@@ -361,9 +384,47 @@ active_go_cred() {
   sqlite3 "$db" "select id from credential where integration_id='opencode-go' and active=1 limit 1;" 2>/dev/null
 }
 
-# Какой аккаунт реально списывает Go: дёргаем /inference/go/v1/usage активным
-# Go-ключом и сопоставляем monthly.resetsAt с каждым аккаунтом. Результат
-# кэшируется по id активного креда: аккаунт не может измениться без смены ключа.
+# Активный консольный кред (интеграция "opencode"). В OpenCode V2 именно его
+# использует провайдер opencode-go: в /api/provider у провайдера
+# integrationID=opencode и заголовок x-opencode-org-id этого креда. Go API
+# key (integration "opencode-go", accounts/<name>.go) — легаси и на inference
+# V2 не влияет. Именно из-за этой разницы бар показывал kim, а расход шёл в mfl.
+active_console_cred() {
+  local db
+  db="$(db_path)"
+  command -v sqlite3 >/dev/null 2>&1 || return 1
+  [ -f "$db" ] || return 1
+  sqlite3 "$db" "select id from credential where integration_id='opencode' and active=1 limit 1;" 2>/dev/null
+}
+
+# accounts/<name>.cli -> имя аккаунта, которому принадлежит консольный кред.
+account_of_cli_cred() {
+  local cred="$1" f name
+  [ -n "$cred" ] || return 1
+  for f in "$ACCOUNTS_DIR"/*.cli; do
+    [ -f "$f" ] || continue
+    if [ "$(cat "$f" 2>/dev/null || true)" = "$cred" ]; then
+      name="$(basename "$f" .cli)"
+      printf '%s' "$name"
+      return 0
+    fi
+  done
+  return 1
+}
+
+account_status_body() {
+  local name="$1" org access
+  org="$(account_field "$name" org_id)"; access="$(account_field "$name" access_token)"
+  [ -n "$org" ] && [ -n "$access" ] || return 1
+  curl -sS -m 10 -H "Authorization: Bearer $access" -H "x-org-id: $org" \
+    -H 'Accept: application/json' -H "User-Agent: $UA" "$API" 2>/dev/null
+}
+
+# Какой аккаунт реально списывает Go.
+# V2: активный консольный кред -> accounts/*.cli; метры берём токеном этого
+#     аккаунта из /console/api/go/status (тот же план, что видит консоль).
+# V1 fallback: активный Go-ключ -> /inference/go/v1/usage -> monthly.resetsAt.
+# Результат кэшируется по id активного креда: аккаунт не меняется без смены.
 cmd_billing() {
   local json=0 follow=0 quiet=0 refresh=0 arg
   for arg in "$@"; do
@@ -378,49 +439,90 @@ cmd_billing() {
   done
 
   local cid name="" pct="" week="" rolling="" month_reset="" cached=0
-  cid="$(active_go_cred || true)"
-  if [ "$refresh" = 0 ] && [ -n "$cid" ] && [ -f "$BILLING_FILE" ]; then
-    if [ "$(cut -f5 "$BILLING_FILE" 2>/dev/null || true)" = "$cid" ]; then
+  local console_cred console_name
+  console_cred="$(active_console_cred || true)"
+  console_name="$(account_of_cli_cred "$console_cred" || true)"
+
+  if [ -n "$console_name" ]; then
+    # V2: плательщик = аккаунт активного консольного креда.
+    cid="$console_cred"
+    name="$console_name"
+    if [ "$refresh" = 0 ] && [ -f "$BILLING_FILE" ] \
+       && [ "$(cut -f5 "$BILLING_FILE" 2>/dev/null || true)" = "$cid" ]; then
       cached=1
-      name="$(cut -f1 "$BILLING_FILE" 2>/dev/null || true)"
-      case "$name" in '-'|'') name="" ;; esac
       pct="$(cut -f2 "$BILLING_FILE" 2>/dev/null || true)"
       month_reset="$(cut -f3 "$BILLING_FILE" 2>/dev/null || true)"
       week="$(cut -f6 "$BILLING_FILE" 2>/dev/null || true)"
       rolling="$(cut -f7 "$BILLING_FILE" 2>/dev/null || true)"
     fi
-  fi
-
-  if [ "$cached" = 0 ]; then
-    local key usage
-    key="$(active_go_key || true)"
-    if [ -z "$key" ]; then
-      [ "$quiet" = 0 ] && log "billing: активный Go-ключ не найден"
-      return 1
+    if [ "$cached" = 0 ]; then
+      local body
+      body="$(account_status_body "$name" || true)"
+      if ! printf '%s' "$body" | jq -e '.access.meters.month' >/dev/null 2>&1; then
+        [ "$quiet" = 0 ] && log "billing: консольный токен «$(account_display "$name")» отвергнут или метры недоступны"
+        return 1
+      fi
+      local p w r
+      IFS=$'\t' read -r p w r <<<"$(printf '%s' "$body" | jq -r '
+        def pct($m): if (($m.limitMicroCents|tonumber) > 0)
+          then (((($m.usedMicroCents|tonumber) * 100) / ($m.limitMicroCents|tonumber))|floor)
+          else 0 end;
+        [pct(.access.meters.month), pct(.access.meters.week), pct(.access.meters.fiveHour)] | @tsv')"
+      pct="${p:-0}"; week="${w:-0}"; rolling="${r:-0}"
+      month_reset="$(printf '%s' "$body" | jq -r '.access.meters.month.resetsAt // .access.endsAt // empty')"
+      local tmp
+      tmp="$(mktemp "${BILLING_FILE}.XXXXXX")"
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$name" "$pct" "$month_reset" "$(date +%s)" "$cid" "$week" "$rolling" >"$tmp"
+      chmod 600 "$tmp"
+      mv -f "$tmp" "$BILLING_FILE"
     fi
-    usage="$(curl -sS -m 12 -H "Authorization: Bearer $key" -H 'Accept: application/json' \
-      -H "User-Agent: $UA" "$GO_USAGE" 2>/dev/null || true)"
-    if ! printf '%s' "$usage" | jq -e '.usage.monthly' >/dev/null 2>&1; then
-      [ "$quiet" = 0 ] && log "billing: Go-ключ отвергнут или метры недоступны"
-      return 1
+  else
+    # V1 fallback: сопоставляем метры активного Go-ключа с аккаунтами.
+    cid="$(active_go_cred || true)"
+    if [ "$refresh" = 0 ] && [ -n "$cid" ] && [ -f "$BILLING_FILE" ]; then
+      if [ "$(cut -f5 "$BILLING_FILE" 2>/dev/null || true)" = "$cid" ]; then
+        cached=1
+        name="$(cut -f1 "$BILLING_FILE" 2>/dev/null || true)"
+        case "$name" in '-'|'') name="" ;; esac
+        pct="$(cut -f2 "$BILLING_FILE" 2>/dev/null || true)"
+        month_reset="$(cut -f3 "$BILLING_FILE" 2>/dev/null || true)"
+        week="$(cut -f6 "$BILLING_FILE" 2>/dev/null || true)"
+        rolling="$(cut -f7 "$BILLING_FILE" 2>/dev/null || true)"
+      fi
     fi
 
-    month_reset="$(printf '%s' "$usage" | jq -r '.usage.monthly.resetsAt // empty')"
-    pct="$(printf '%s' "$usage" | jq -r '.usage.monthly.percent // 0')"
-    week="$(printf '%s' "$usage" | jq -r '.usage.weekly.percent // 0')"
-    rolling="$(printf '%s' "$usage" | jq -r '.usage.rolling.percent // 0')"
-    local n r
-    for n in $(account_list); do
-      r="$(account_month_reset "$n" || true)"
-      if [ -n "$r" ] && [ "$r" = "$month_reset" ]; then name="$n"; break; fi
-    done
+    if [ "$cached" = 0 ]; then
+      local key usage
+      key="$(active_go_key || true)"
+      if [ -z "$key" ]; then
+        [ "$quiet" = 0 ] && log "billing: ни консольного, ни Go-ключа не найдено"
+        return 1
+      fi
+      usage="$(curl -sS -m 12 -H "Authorization: Bearer $key" -H 'Accept: application/json' \
+        -H "User-Agent: $UA" "$GO_USAGE" 2>/dev/null || true)"
+      if ! printf '%s' "$usage" | jq -e '.usage.monthly' >/dev/null 2>&1; then
+        [ "$quiet" = 0 ] && log "billing: Go-ключ отвергнут или метры недоступны"
+        return 1
+      fi
 
-    local tmp
-    tmp="$(mktemp "${BILLING_FILE}.XXXXXX")"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "${name:--}" "$pct" "$month_reset" "$(date +%s)" "$cid" "$week" "$rolling" >"$tmp"
-    chmod 600 "$tmp"
-    mv -f "$tmp" "$BILLING_FILE"
+      month_reset="$(printf '%s' "$usage" | jq -r '.usage.monthly.resetsAt // empty')"
+      pct="$(printf '%s' "$usage" | jq -r '.usage.monthly.percent // 0')"
+      week="$(printf '%s' "$usage" | jq -r '.usage.weekly.percent // 0')"
+      rolling="$(printf '%s' "$usage" | jq -r '.usage.rolling.percent // 0')"
+      local n r
+      for n in $(account_list); do
+        r="$(account_month_reset "$n" || true)"
+        if [ -n "$r" ] && [ "$r" = "$month_reset" ]; then name="$n"; break; fi
+      done
+
+      local tmp
+      tmp="$(mktemp "${BILLING_FILE}.XXXXXX")"
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "${name:--}" "$pct" "$month_reset" "$(date +%s)" "$cid" "$week" "$rolling" >"$tmp"
+      chmod 600 "$tmp"
+      mv -f "$tmp" "$BILLING_FILE"
+    fi
   fi
 
   if [ "$json" = 1 ]; then
@@ -454,12 +556,13 @@ cmd_billing() {
 billing_follow() {
   local requested="${1:-}"
   cmd_billing --quiet >/dev/null 2>&1 || true
-  # Кэш billing относится к конкретному Go-креду (поле 5). Если активный кред
-  # уже сменился, а запрос метрик не удался (401/сеть), старый файл остался бы
-  # с прошлым аккаунтом — и current откатывался на него. Так `use b` через
-  # несколько секунд возвращал бар на a. Доверяем кэшу только при совпадении.
+  # Кэш billing относится к конкретному креду (поле 5) — консольному в V2
+  # или Go-ключу в легаси-режиме. Если активный кред сменился, а запрос метрик
+  # не удался (401/сеть), старый файл остался бы с прошлым аккаунтом — и current
+  # откатывался на него. Доверяем кэшу только при совпадении.
   local cid cached_cid
-  cid="$(active_go_cred || true)"
+  cid="$(active_console_cred || true)"
+  [ -n "$cid" ] || cid="$(active_go_cred || true)"
   cached_cid="$(cut -f5 "$BILLING_FILE" 2>/dev/null || true)"
   if [ -z "$cid" ] || [ "$cached_cid" != "$cid" ]; then
     return 0
@@ -497,22 +600,31 @@ refresh_widget() {
 commit_switch() {
   local name="$1" old=""
   old="$(active_name 2>/dev/null || true)"
-  set_current "$name"
+
+  # Консольный кред — это то, чем реально ходит провайдер opencode-go в V2.
+  # Пока он не переключился, current двигать нельзя: иначе бар покажет новый
+  # аккаунт, а расход останется на прежнем (баг 27.11–02.12: kim в баре, mfl
+  # в расходе, потому что консольный вход kim был needs_auth).
   local cli_rc=0 msg=""
   cli_switch "$name" || cli_rc=$?
-  if [ "$cli_rc" -eq 2 ]; then
-    msg="консольный вход не привязан (opencode-go-auth login-cli $name) — на Go-лимит не влияет"
-  elif [ "$cli_rc" -eq 3 ]; then
-    msg="консольный вход не переключился — на Go-лимит не влияет"
-  elif [ "$cli_rc" -eq 4 ]; then
-    msg="консольный вход «$(account_display "$name")» протух (opencode-go-auth login-cli $name) — на Go-лимит не влияет"
+  if [ "$cli_rc" -ne 0 ]; then
+    local who; who="$(account_display "$name")"
+    case "$cli_rc" in
+      2) msg="у «$who» не привязан консольный вход: opencode-go-auth login-cli $name" ;;
+      4) msg="консольный вход «$who» протух: opencode-go-auth login-cli $name" ;;
+      *) msg="не удалось переключить консольный вход на «$who» (rc=$cli_rc)" ;;
+    esac
+    notify "OpenCode Go: «$who» не переключён" "$msg — opencode продолжит ходить через прежний аккаунт"
+    log "$msg"
+    return "$cli_rc"
   fi
+
+  set_current "$name"
   refresh_widget
   if [ "$name" != "$old" ]; then
-    notify "OpenCode Go → $(account_display "$name")" "$msg"
-  elif [ -n "$msg" ]; then
-    notify "OpenCode Go: $(account_display "$name") уже активен ($(basename "$0") apply)" "$msg"
+    notify "OpenCode Go → $(account_display "$name")" "консольный вход переключён"
   fi
+  return 0
 }
 
 # ── secrets.zsh: единственное место токенов в репо (chezmoi-encrypted) ───────
@@ -820,23 +932,31 @@ cmd_use() {
     printf '%s' "$now" >"$WIDGET_SWITCH_LOCK" 2>/dev/null || true
   fi
 
-  # Сначала переключаем то, что реально списывает Go. Если это не удалось,
-  # current остаётся на фактическом плательщике: бар не должен показывать
-  # аккаунт, который ни на что не влияет (ровно так kim висел 4 дня, пока
-  # запросы уходили в mfl). `go_switch` зовёт `opencode auth switch`, поэтому
-  # уже запущенный сервер opencode получает событие credential activated.
+  # Переключаем консольный кред — именно он определяет, чей Go-план реально
+  # расходуется в V2. Если он протух/не привязан, commit_switch вернёт ошибку
+  # и current останется на фактическом плательщике.
+  commit_switch "$name" \
+    || die "аккаунт «$(account_display "$name")» не переключён — см. сообщение выше"
+
+  # Легаси Go-ключ держим в синхроне для старых клиентов/скриптов; на V2
+  # inference он не влияет, поэтому его ошибка не отменяет переключение.
   local go_rc=0
   go_switch "$name" || go_rc=$?
   case "$go_rc" in
     0) : ;;
-    2) die "у «$(account_display "$name")» нет Go-ключа (opencode-go-auth login-go $name) — аккаунт не переключён" ;;
-    3) die "не удалось переключить Go-ключ на «$(account_display "$name")» — аккаунт не переключён" ;;
+    2) log "Go-ключ (легаси) для «$(account_display "$name")» не привязан — на V2 не влияет" ;;
+    3) log "Go-ключ (легаси) не переключился — на V2 не влияет" ;;
   esac
-
-  commit_switch "$name"
   [ -f "$SECRETS" ] && sync_secrets nopush || true
   billing_follow "$name"
-  local bill; bill="$(billing_account || true)"
+  # billing мог не обновиться (токен плана протух/сеть) — тогда в файле лежит
+  # прошлый аккаунт. Сверяем cid, иначе ложно сообщали бы «не платит».
+  local cid cached_cid bill=""
+  cid="$(active_console_cred || true)"
+  cached_cid="$(cut -f5 "$BILLING_FILE" 2>/dev/null || true)"
+  if [ -n "$cid" ] && [ "$cached_cid" = "$cid" ]; then
+    bill="$(billing_account || true)"
+  fi
   if [ -n "$bill" ] && [ "$bill" != "$name" ]; then
     notify "OpenCode Go: «$(account_display "$name")» не платит" \
       "Go-ключ остался на «$(account_display "$bill")» — бар возвращён на него"
@@ -893,7 +1013,7 @@ cmd_rotate() {
   if [ -n "$active" ] && [ -n "$target_problem" ] && [ -z "$active_problem" ]; then
     case "$target_problem" in
       auth) log "rotate: у «$(account_display "$target")» протух токен — остаюсь на «$(account_display "$active")»" ;;
-      nogo) log "rotate: у «$(account_display "$target")» нет Go-ключа (login-go $target) — остаюсь на «$(account_display "$active")»" ;;
+      nogo) log "rotate: у «$(account_display "$target")» нет консольного входа (login-cli $target) — остаюсь на «$(account_display "$active")»" ;;
     esac
     printf 'active %s\n' "$active"
     return 0
@@ -932,20 +1052,19 @@ cmd_apply() {
   [ -n "$name" ] || die "no active account set — run: opencode-go-auth use <name>"
   [ -f "$(account_file "$name")" ] || die "no credentials for account '$name'"
 
-  # Та же логика, что в use: без переключения Go-ключа current не двигаем,
-  # иначе бар уедет на аккаунт, который ничего не оплачивает.
+  # Та же логика, что в use: без переключения консольного креда current не
+  # двигаем, иначе бар уедет на аккаунт, который ничего не оплачивает.
   local old; old="$(active_name 2>/dev/null || true)"
-  local go_rc=0
-  go_switch "$name" || go_rc=$?
-  if [ "$go_rc" -ne 0 ]; then
-    [ "$go_rc" -eq 2 ] && log "Go-ключ для «$(account_display "$name")» не привязан (login-go $name) — current не меняю"
-    [ "$go_rc" -eq 3 ] && log "не удалось переключить Go-ключ на «$(account_display "$name")» — current не меняю"
+  if ! commit_switch "$name"; then
     billing_follow
     [ -n "$old" ] && log "apply: остался на «$(account_display "$(active_name 2>/dev/null || echo "$old")")»"
     return 1
   fi
 
-  commit_switch "$name"
+  local go_rc=0
+  go_switch "$name" || go_rc=$?
+  [ "$go_rc" -eq 2 ] && log "Go-ключ (легаси) для «$(account_display "$name")» не привязан — на V2 не влияет"
+  [ "$go_rc" -eq 3 ] && log "Go-ключ (легаси) не переключился — на V2 не влияет"
   printf '%s\n' "$name" >"${BASE}/.cli-applied" 2>/dev/null || true
   billing_follow "$name"
   echo "applied $name"
@@ -972,7 +1091,7 @@ cmd_label() {
 # auth   — токен протух по expires_at или консоль ответила 401/403.
 # quota  — выбран лимит (любой из meter'ов в 100%): месяц/неделя кончились.
 account_problem() {
-  local name="$1" org access expires now body code worst
+  local name="$1" org access expires now body code worst cli_cred cli_st
   now="$(date +%s)"
   expires="$(account_field "$name" expires_at 2>/dev/null || echo 0)"
   case "$expires" in ''|*[!0-9]*) expires=0 ;; esac
@@ -980,9 +1099,12 @@ account_problem() {
     printf 'auth'
     return 0
   fi
-  # Без привязанного Go-ключа переключение не изменит плательщика: auto не
-  # должен выбирать такой аккаунт (иначе бар снова уедет в пустоту).
-  [ -f "$(account_go_file "$name")" ] || { printf 'nogo'; return 0; }
+  # Без живого консольного входа аккаунт нельзя сделать плательщиком в V2:
+  # provider opencode-go ходит именно этим кредом (integration opencode).
+  cli_cred="$(cat "$(cli_cred_file "$name")" 2>/dev/null || true)"
+  [ -n "$cli_cred" ] || { printf 'nogo'; return 0; }
+  cli_st="$(cred_status "$cli_cred")"
+  [ "$cli_st" = "needs_auth" ] && { printf 'auth'; return 0; }
   org="$(account_field "$name" org_id)"; access="$(account_field "$name" access_token)"
   [ -n "$org" ] && [ -n "$access" ] || { printf 'auth'; return 0; }
 
@@ -1034,18 +1156,19 @@ cmd_auto() {
     die "некуда переключаться (${active}: ${reason}${tried})"
   fi
 
-  # auto обязан переключить именно Go-ключ, а не только current: раньше он
-  # менял консольный кред, и бар показывал аккаунт, который не платит.
-  local go_rc=0
-  go_switch "$best" || go_rc=$?
-  if [ "$go_rc" -ne 0 ]; then
-    log "auto: не удалось переключить Go-ключ на «$(account_display "$best")» (rc=$go_rc) — остаюсь на «$(account_display "$active")»"
+  # Переключаем консольный кред (V2-плательщик). Если не вышло — остаёмся на
+  # фактическом аккаунте; иначе бар снова показал бы «мёртвый» аккаунт.
+  if ! commit_switch "$best"; then
+    log "auto: не удалось переключить консольный вход на «$(account_display "$best")» — остаюсь на «$(account_display "$active")»"
     billing_follow
     printf '%s\n' "$(active_name 2>/dev/null || printf '%s' "$active")"
     return 1
   fi
 
-  commit_switch "$best"
+  local go_rc=0
+  go_switch "$best" || go_rc=$?
+  [ "$go_rc" -eq 2 ] && log "auto: Go-ключ (легаси) не привязан — на V2 не влияет"
+  [ "$go_rc" -eq 3 ] && log "auto: Go-ключ (легаси) не переключился — на V2 не влияет"
   [ -f "$SECRETS" ] && sync_secrets nopush || true
   billing_follow "$best"
   printf '%s\n' "$(active_name 2>/dev/null || printf '%s' "$best")"
