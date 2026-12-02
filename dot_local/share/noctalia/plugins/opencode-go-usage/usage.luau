@@ -24,6 +24,10 @@
 --   аккаунт не сбрасывался и теги висели в баре, пока не придёт удачный ответ.
 --   Теперь состояние переключения закрывается по exit-коду runAsync и по
 --   таймауту-сторожу в update(), поэтому «залипнуть» не может.
+--
+-- v1.6: бар сверяется с фактическим плательщиком (`billing --follow` раз в
+--   5 минут) и не даёт двойному клику отменить переключение. Раньше current
+--   мог указывать на kim, пока запущенный opencode списывал mfl.
 
 local API = "https://opencode.ai/console/api/go/status"
 local BASE_DIR = noctalia.expandPath("~/.config/opencode-go")
@@ -85,6 +89,9 @@ local lastSeen = {}
 local autoBusy = false
 local lastAutoAt = 0
 local lastFixAt = 0
+local lastClickAt = 0
+local billingBusy = false
+local lastBillingAt = os.time()
 
 -- render определён ниже (секция rendering), но зовётся из runSwitch(),
 -- который объявлен раньше по тексту. Без форвард-декларации ссылка внутри
@@ -386,7 +393,9 @@ local function runSwitch(target)
   render()
 
   local tool = noctalia.expandPath("~/.local/bin/opencode-go-auth")
-  local command = "'" .. tool .. "' use '" .. target .. "' 2>&1"
+  -- OPENCODE_GO_WIDGET — общий кулдаун для двух копий бара: дубль клика из
+  -- второй копии не должен отменять переключение.
+  local command = "OPENCODE_GO_WIDGET=1 '" .. tool .. "' use '" .. target .. "' 2>&1"
   local function done(result)
     endSwitch()
     loadActiveAccount()
@@ -714,6 +723,35 @@ local function runAutoSwitch(reason)
   return true
 end
 
+-- ── billing reconcile ───────────────────────────────────────────────────────
+--
+-- Бар читает current/credentials.json, но настоящий плательщик — активный
+-- Go-ключ. Если ключ и current разъехались (например, `opencode auth login`
+-- создал кред с active=true, не разбудив запущенный сервер), бар показывал бы
+-- один аккаунт, а расход шёл в другой. `billing --follow` сверяет ключ с
+-- метрами и правит current; зовём его раз в REFRESH_SECONDS, а не только
+-- системным таймером на 15 минут.
+local function runBillingFollow(done)
+  if billingBusy or switchBusy then
+    if done then done() end
+    return false
+  end
+  billingBusy = true
+  lastBillingAt = os.time()
+  local tool = noctalia.expandPath("~/.local/bin/opencode-go-auth")
+  local command = shQuote(tool) .. " billing --follow 2>&1"
+  local started = noctalia.runAsync(command, function()
+    billingBusy = false
+    if done then done() end
+  end, 60000)
+  if not started then
+    billingBusy = false
+    if done then done() end
+    return false
+  end
+  return true
+end
+
 -- ── fetching ─────────────────────────────────────────────────────────────────
 
 local function finish(body)
@@ -818,7 +856,13 @@ function update()
     render()
   end
   if now - lastAttempt >= REFRESH_SECONDS then
-    fetch()
+    -- Раз в цикл сверяем current с фактическим плательщиком (Go-ключом):
+    -- внешние переключения и login-go не всегда доходят до бара.
+    if now - lastBillingAt >= REFRESH_SECONDS then
+      runBillingFollow(fetch)
+    else
+      fetch()
+    end
   end
 end
 
@@ -826,13 +870,21 @@ end
 -- сломано (токен, нет Go-ключа, лимит) — открыть браузер/терминал с нужным
 -- действием, а не молча возвращаться на прежний аккаунт.
 function onClick()
+  local now = os.time()
+  -- Клик — это toggle. Двойное срабатывание (или второй клик «на всякий
+  -- случай», пока идёт переключение) уводило аккаунт туда-обратно: в логе
+  -- были пары `use b` → `use a` через 3–8 секунд.
+  if now - lastClickAt < 3 then
+    return
+  end
+  lastClickAt = now
+
   if CLICK_ACTION == "refresh" then
     manual = true
     fetch()
     return
   end
 
-  local now = os.time()
   local canFix = now - lastFixAt >= 10
   if canFix then
     lastFixAt = now

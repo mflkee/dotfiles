@@ -47,7 +47,15 @@
 # (интеграция "opencode"). Проверено: console=a + Go-ключ b → расход ушёл в b.
 # Поэтому аккаунт в баре = аккаунт активного Go-ключа: `billing` определяет его
 # по метрам и (--follow) чинит current; `use` переключает Go-ключ, если он
-# привязан (`link-go`), иначе честно предупреждает, что платить продолжит другой.
+# привязан (`link-go`), иначе отказывается врать и оставляет current на
+# фактическом плательщике.
+#
+# v2.1 (2026-12-02): переключение Go-ключа — обязательное условие смены current.
+# `use/apply/auto/login-go` сначала зовут `opencode auth switch opencode-go`
+# (это же событие подхватывает уже запущенный сервер opencode) и только потом
+# двигают current. `billing_follow` больше не доверяет кэшу от другого креда:
+# раньше `use b` при неудачном запросе метрик откатывался обратно на a, и бар
+# «не переключался». `auto` пропускает аккаунты без привязанного Go-ключа.
 set -euo pipefail
 
 SERVER="${OPENCODE_GO_SERVER:-https://opencode.ai/console}"
@@ -61,6 +69,13 @@ ACCOUNTS_DIR="${OPENCODE_GO_ACCOUNTS:-$BASE/accounts}"
 # брал его как путь, указатель писался в ./a (CWD), current не менялся,
 # а виджет и CLI расходились: переключение «не работало».
 CURRENT_FILE="${OPENCODE_GO_CURRENT_FILE:-$BASE/current}"
+# Общий для всех экземпляров виджета кулдаун ручного переключения. Бар есть на
+# каждом мониторе (две копии плагина), и клик мог прилететь обоим: первая копия
+# уводила на b, вторая (уже прочитавшая current=b) — обратно на a. Отсчёт идёт
+# от начала переключения, а само оно занимает 3–8 с (billing ходит в API),
+# поэтому окно 15 с: дубль гасится, осознанный повторный клик — нет.
+WIDGET_SWITCH_LOCK="${OPENCODE_GO_WIDGET_LOCK:-$BASE/.last-widget-switch}"
+WIDGET_SWITCH_COOLDOWN="${OPENCODE_GO_WIDGET_COOLDOWN:-15}"
 API="$SERVER/api/go/status"
 GO_USAGE="${OPENCODE_GO_USAGE_URL:-$ORIGIN/inference/go/v1/usage}"
 BILLING_FILE="${OPENCODE_GO_BILLING:-$BASE/billing}"
@@ -439,6 +454,16 @@ cmd_billing() {
 billing_follow() {
   local requested="${1:-}"
   cmd_billing --quiet >/dev/null 2>&1 || true
+  # Кэш billing относится к конкретному Go-креду (поле 5). Если активный кред
+  # уже сменился, а запрос метрик не удался (401/сеть), старый файл остался бы
+  # с прошлым аккаунтом — и current откатывался на него. Так `use b` через
+  # несколько секунд возвращал бар на a. Доверяем кэшу только при совпадении.
+  local cid cached_cid
+  cid="$(active_go_cred || true)"
+  cached_cid="$(cut -f5 "$BILLING_FILE" 2>/dev/null || true)"
+  if [ -z "$cid" ] || [ "$cached_cid" != "$cid" ]; then
+    return 0
+  fi
   local bill; bill="$(billing_account || true)"
   [ -n "$bill" ] || return 0
   local cur; cur="$(active_name 2>/dev/null || true)"
@@ -476,11 +501,11 @@ commit_switch() {
   local cli_rc=0 msg=""
   cli_switch "$name" || cli_rc=$?
   if [ "$cli_rc" -eq 2 ]; then
-    msg="CLI-аккаунт не привязан (opencode-go-auth login-cli $name) — только виджет"
+    msg="консольный вход не привязан (opencode-go-auth login-cli $name) — на Go-лимит не влияет"
   elif [ "$cli_rc" -eq 3 ]; then
-    msg="CLI-switch не удался — виджет переключён, CLI остался на прежнем"
+    msg="консольный вход не переключился — на Go-лимит не влияет"
   elif [ "$cli_rc" -eq 4 ]; then
-    msg="CLI-кред просрочен (needs_auth) — opencode-go-auth login-cli $name; виджет переключён"
+    msg="консольный вход «$(account_display "$name")» протух (opencode-go-auth login-cli $name) — на Go-лимит не влияет"
   fi
   refresh_widget
   if [ "$name" != "$old" ]; then
@@ -778,22 +803,47 @@ cmd_use() {
   local name="$1"
   valid_name "$name" || die "invalid account name '$name'"
   [ -f "$(account_file "$name")" ] || die "no credentials for account '$name' — run: opencode-go-auth login --account $name"
-  commit_switch "$name"
+
+  # Дубль клика из другой копии виджета (бар на двух мониторах): не выполняем
+  # второе переключение, иначе toggle возвращает аккаунт туда-обратно.
+  if [ "${OPENCODE_GO_WIDGET:-0}" = "1" ]; then
+    local last now
+    last="$(cat "$WIDGET_SWITCH_LOCK" 2>/dev/null || echo 0)"
+    case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    now="$(date +%s)"
+    case "$WIDGET_SWITCH_COOLDOWN" in ''|*[!0-9]*) WIDGET_SWITCH_COOLDOWN=15 ;; esac
+    if [ "$last" -gt 0 ] && [ "$((now - last))" -lt "$WIDGET_SWITCH_COOLDOWN" ]; then
+      log "виджет: переключение уже было $((now - last))с назад — дубль игнорирую"
+      printf 'switched to %s\n' "$(active_name 2>/dev/null || true)"
+      return 0
+    fi
+    printf '%s' "$now" >"$WIDGET_SWITCH_LOCK" 2>/dev/null || true
+  fi
+
+  # Сначала переключаем то, что реально списывает Go. Если это не удалось,
+  # current остаётся на фактическом плательщике: бар не должен показывать
+  # аккаунт, который ни на что не влияет (ровно так kim висел 4 дня, пока
+  # запросы уходили в mfl). `go_switch` зовёт `opencode auth switch`, поэтому
+  # уже запущенный сервер opencode получает событие credential activated.
   local go_rc=0
   go_switch "$name" || go_rc=$?
   case "$go_rc" in
     0) : ;;
-    2) log "Go-ключ для «$(account_display "$name")» не привязан (opencode-go-auth login-go $name) — Go-лимит продолжит списываться с другого аккаунта" ;;
-    3) log "не удалось переключить Go-ключ на «$(account_display "$name")» — Go-лимит останется на прежнем аккаунте" ;;
+    2) die "у «$(account_display "$name")» нет Go-ключа (opencode-go-auth login-go $name) — аккаунт не переключён" ;;
+    3) die "не удалось переключить Go-ключ на «$(account_display "$name")» — аккаунт не переключён" ;;
   esac
+
+  commit_switch "$name"
   [ -f "$SECRETS" ] && sync_secrets nopush || true
   billing_follow "$name"
   local bill; bill="$(billing_account || true)"
   if [ -n "$bill" ] && [ "$bill" != "$name" ]; then
-    echo "switched to $name (Go платит $(account_display "$bill"))"
-  else
-    echo "switched to $name"
+    notify "OpenCode Go: «$(account_display "$name")» не платит" \
+      "Go-ключ остался на «$(account_display "$bill")» — бар возвращён на него"
+    echo "switched to $name (Go платит $(account_display "$bill"))" >&2
+    return 1
   fi
+  echo "switched to $name"
 }
 
 cmd_toggle() {
@@ -835,9 +885,16 @@ cmd_rotate() {
   # Не уводим на аккаунт с мёртвым токеном: иначе бар снова покажет ⚠, и
   # виджету придётся чинить это авто-переключением через полминуты.
   local active; active="$(active_name 2>/dev/null || true)"
-  if [ -n "$active" ] && [ "$(account_problem "$target")" = "auth" ] \
-     && [ -z "$(account_problem "$active")" ]; then
-    log "rotate: у «$(account_display "$target")» протух токен — остаюсь на «$(account_display "$active")»"
+  local target_problem="" active_problem=""
+  if [ -n "$active" ] && [ "$active" != "$target" ]; then
+    target_problem="$(account_problem "$target")"
+    [ -z "$target_problem" ] || active_problem="$(account_problem "$active")"
+  fi
+  if [ -n "$active" ] && [ -n "$target_problem" ] && [ -z "$active_problem" ]; then
+    case "$target_problem" in
+      auth) log "rotate: у «$(account_display "$target")» протух токен — остаюсь на «$(account_display "$active")»" ;;
+      nogo) log "rotate: у «$(account_display "$target")» нет Go-ключа (login-go $target) — остаюсь на «$(account_display "$active")»" ;;
+    esac
     printf 'active %s\n' "$active"
     return 0
   fi
@@ -874,11 +931,21 @@ cmd_apply() {
   [ -z "$name" ] && { name="$(active_name 2>/dev/null || true)"; }
   [ -n "$name" ] || die "no active account set — run: opencode-go-auth use <name>"
   [ -f "$(account_file "$name")" ] || die "no credentials for account '$name'"
-  commit_switch "$name"
+
+  # Та же логика, что в use: без переключения Go-ключа current не двигаем,
+  # иначе бар уедет на аккаунт, который ничего не оплачивает.
+  local old; old="$(active_name 2>/dev/null || true)"
   local go_rc=0
   go_switch "$name" || go_rc=$?
-  [ "$go_rc" -eq 2 ] && log "Go-ключ для «$(account_display "$name")» не привязан (login-go $name) — Go останется на текущем аккаунте"
-  [ "$go_rc" -eq 3 ] && log "не удалось переключить Go-ключ на «$(account_display "$name")»"
+  if [ "$go_rc" -ne 0 ]; then
+    [ "$go_rc" -eq 2 ] && log "Go-ключ для «$(account_display "$name")» не привязан (login-go $name) — current не меняю"
+    [ "$go_rc" -eq 3 ] && log "не удалось переключить Go-ключ на «$(account_display "$name")» — current не меняю"
+    billing_follow
+    [ -n "$old" ] && log "apply: остался на «$(account_display "$(active_name 2>/dev/null || echo "$old")")»"
+    return 1
+  fi
+
+  commit_switch "$name"
   printf '%s\n' "$name" >"${BASE}/.cli-applied" 2>/dev/null || true
   billing_follow "$name"
   echo "applied $name"
@@ -913,6 +980,9 @@ account_problem() {
     printf 'auth'
     return 0
   fi
+  # Без привязанного Go-ключа переключение не изменит плательщика: auto не
+  # должен выбирать такой аккаунт (иначе бар снова уедет в пустоту).
+  [ -f "$(account_go_file "$name")" ] || { printf 'nogo'; return 0; }
   org="$(account_field "$name" org_id)"; access="$(account_field "$name" access_token)"
   [ -n "$org" ] && [ -n "$access" ] || { printf 'auth'; return 0; }
 
@@ -964,9 +1034,21 @@ cmd_auto() {
     die "некуда переключаться (${active}: ${reason}${tried})"
   fi
 
+  # auto обязан переключить именно Go-ключ, а не только current: раньше он
+  # менял консольный кред, и бар показывал аккаунт, который не платит.
+  local go_rc=0
+  go_switch "$best" || go_rc=$?
+  if [ "$go_rc" -ne 0 ]; then
+    log "auto: не удалось переключить Go-ключ на «$(account_display "$best")» (rc=$go_rc) — остаюсь на «$(account_display "$active")»"
+    billing_follow
+    printf '%s\n' "$(active_name 2>/dev/null || printf '%s' "$active")"
+    return 1
+  fi
+
   commit_switch "$best"
   [ -f "$SECRETS" ] && sync_secrets nopush || true
-  printf '%s\n' "$best"
+  billing_follow "$best"
+  printf '%s\n' "$(active_name 2>/dev/null || printf '%s' "$best")"
 }
 
 # ── whoami: что консоль знает про токен ───────────────────────────────────────
@@ -1080,9 +1162,22 @@ cmd_login_go() {
   [ -n "$new" ] || die "не нашёл Go-кред — привяжи вручную: opencode-go-auth link-go $name <id>"
 
   cmd_link_go "$name" "$new"
+
+  # `opencode auth login` создаёт кред с active=true в БД, но НЕ шлёт уже
+  # запущенному серверу событие активации. Именно поэтому 27.11 `login-go a`
+  # оставил работающий opencode на ключе b: бар ушёл на a, а расход — в b.
+  # Явный `auth switch` чинит это для всех живых процессов.
+  local go_rc=0
+  go_switch "$name" || go_rc=$?
+  case "$go_rc" in
+    0) : ;;
+    2) log "внимание: Go-ключ для «$(account_display "$name")» не привязан" ;;
+    3) log "внимание: не удалось переключить Go-ключ на «$(account_display "$name")»" ;;
+  esac
+
   cmd_billing --quiet >/dev/null 2>&1 || true
   local bill; bill="$(billing_account || true)"
-  if [ "$bill" = "$name" ]; then
+  if [ "$bill" = "$name" ] && [ "$go_rc" -eq 0 ]; then
     set_current "$name"
     printf '%s\n' "$name" >"${BASE}/.cli-applied" 2>/dev/null || true
     [ -f "$SECRETS" ] && sync_secrets nopush || true
