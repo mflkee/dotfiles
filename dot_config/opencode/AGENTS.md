@@ -5,7 +5,7 @@
 
 ## Сеть и топология
 
-Полная актуальная карта — **Obsidian vault `obs_main/servers/mesh-map.md`** (всегда читать её, не подразумевать).
+Полная актуальная карта — **Obsidian vault `obs_main/🖥 servers/mesh-map.md`** (всегда читать её, не подразумевать).
 Кратко: ssh / dsync / Obsidian-REST / Syncthing-файлы ходят по оверлею **NetBird**
 (Tailscale удалён со всех машин). У всех Syncthing-устройств `address=dynamic`,
 listen `0.0.0.0:22000`, GUI только `127.0.0.1:8384`.
@@ -20,8 +20,12 @@ Hub = archlinux-server (Syncthing-хаб + dsync QUIC UDP `0.0.0.0:42069`); dsyn
 | archlinux-server (hub) | `ssh server` | 100.89.126.211 | да (QX6QAG5) |
 | desktop | `ssh desktop` | 100.89.12.158 | да (3WAB5DG) |
 | notebook | `ssh notebook` | 100.89.198.212 | да (SAAGLVR) |
-| antix1 | `ssh antix1` | 100.89.195.135 | нет |
+| debian-server | `ssh debian-server` | 100.89.177.156 | нет (камера) |
 | mkair-server-tmn | `ssh mkair-server-tmn` | 100.89.18.223 | нет (UPS) |
+
+> `antix1` — историческое имя; peer удалён 2026-09-26, машина переустановлена в `debian-server`.
+> Алиас `ssh antix1` в ssh-config оставлен для совместимости и ведёт на `debian-server`.
+> Статусы «online/offline» — снимок; живое состояние смотреть через MCP `netbird` / `sync-ops`.
 
 ## MCP-серверы
 
@@ -71,11 +75,12 @@ Hub = archlinux-server (Syncthing-хаб + dsync QUIC UDP `0.0.0.0:42069`); dsyn
 
 | Машина | Заметка |
 |--------|---------|
-| archlinux-server | `servers/archlinux-server.md` |
-| archlinux-mkair | `servers/archlinux-mkair.md` |
-| archlinux-notebook | `servers/archlinux-notebook.md` |
-| archlinux-desktop | `servers/archlinux-desktop.md` |
-| antix1 | `servers/antix1.md` |
+| archlinux-server | `🖥 servers/archlinux-server/index.md` |
+| archlinux-mkair | `🖥 servers/archlinux-mkair/index.md` |
+| archlinux-notebook | `🖥 servers/archlinux-notebook/index.md` |
+| archlinux-desktop | `🖥 servers/archlinux-desktop/index.md` |
+| debian-server | `🖥 servers/debian-server/index.md` |
+| mkair-server-tmn | `🖥 servers/mkair-server-tmn/index.md` |
 
 ## mkair-server-tmn — ИБП (NUT)
 
