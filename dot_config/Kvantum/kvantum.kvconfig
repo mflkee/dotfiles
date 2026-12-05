@@ -1,5 +1,5 @@
 [General]
-# Тёмная базовая тема Qt (adwaita-подобная). Цветовая точность Vesper для Qt
-# возможна только отдельным Kvantum-скином — его в репозиториях нет,
-# поэтому используем нейтральный тёмный KvAdaptaDark (консистентно с GTK adw-gtk3-dark).
+# Kvantum больше не основной стиль Qt: qt6ct + Fusion читает палитру
+# noctalia.conf (Vesper). KvAdaptaDark оставлен как fallback для приложений,
+# которые явно требуют Kvantum.
 theme=KvAdaptaDark
