@@ -4,8 +4,13 @@
 // https://yalter.github.io/niri/Configuration:-Introduction
 
 // Единый курсор Vesper/Bibata для niri и всех дочерних приложений.
+cursor {
+    xcursor-theme "Bibata-Modern-Classic"
+    xcursor-size 24
+}
+
 environment {
-    XCURSOR_THEME "Bibata-Modern-Amber"
+    XCURSOR_THEME "Bibata-Modern-Classic"
     XCURSOR_SIZE "24"
     QT_QPA_PLATFORMTHEME "qt6ct"
 }
@@ -268,7 +273,7 @@ spawn-sh-at-startup "sh $HOME/.config/niri/set-outputs.sh"
 spawn-sh-at-startup "sh $HOME/.local/bin/polkit-agent-ensure"
 
 // Keep GTK and libadwaita apps on the dark variant in non-GNOME sessions.
-spawn-sh-at-startup "gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'; gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'; gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'; gsettings set org.gnome.desktop.interface cursor-theme 'Bibata-Modern-Amber'; gsettings set org.gnome.desktop.interface cursor-size 24; gsettings set org.gnome.desktop.interface font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface monospace-font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface document-font-name 'FiraCode Nerd Font Mono 11'"
+spawn-sh-at-startup "gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'; gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'; gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'; gsettings set org.gnome.desktop.interface cursor-theme 'Bibata-Modern-Classic'; gsettings set org.gnome.desktop.interface cursor-size 24; gsettings set org.gnome.desktop.interface font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface monospace-font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface document-font-name 'FiraCode Nerd Font Mono 11'"
 
 // Раскладка для X11/XWayland-приложений.
 // XWayland-satellite (X-сервер, через который идут X11-приложения) поднимается со своей

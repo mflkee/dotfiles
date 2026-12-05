@@ -42,8 +42,8 @@ local USER_AGENT = "opencode-go-usage/1.2 (noctalia bar widget)"
 local CONSOLE = API:gsub("/api/go/status$", "")
 local ACCOUNT_URL = CONSOLE .. "/account#api-keys"
 
--- Ayu's yellow: the palette has no warning role, so severity is spelled out.
-local COLOR_WARN = "#e6b450"
+-- Vesper peach: the palette has no warning role, so severity is spelled out.
+local COLOR_WARN = "#ffc799"
 local COLOR_MUTED = "on_surface_variant"
 local COLOR_BUSY = "primary"
 

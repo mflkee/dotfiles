@@ -1,10 +1,10 @@
 #!/bin/sh
-# Vesper rice: Bibata-Modern-Amber cursor theme is referenced by
+# Vesper rice: Bibata-Modern-Classic cursor theme is referenced by
 # .chezmoidata/appearance.yaml on every machine. Install it user-locally
 # (no sudo) once; subsequent applies skip because the directory exists.
 set -eu
 
-DEST="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Bibata-Modern-Amber"
+DEST="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Bibata-Modern-Classic"
 [ -d "$DEST" ] && exit 0
 
 command -v curl >/dev/null 2>&1 || exit 0
@@ -13,7 +13,7 @@ command -v tar >/dev/null 2>&1 || exit 0
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-url="https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Amber.tar.xz"
+url="https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Classic.tar.xz"
 if ! curl -fsSL "$url" -o "$tmp/bibata.tar.xz"; then
     echo "bibata: download failed, cursor falls back to system default" >&2
     exit 0
@@ -21,4 +21,4 @@ fi
 
 mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/icons"
 tar -xf "$tmp/bibata.tar.xz" -C "${XDG_DATA_HOME:-$HOME/.local/share}/icons"
-echo "bibata: installed Bibata-Modern-Amber"
+echo "bibata: installed Bibata-Modern-Classic"

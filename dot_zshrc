@@ -169,7 +169,7 @@ export QT_QPA_PLATFORMTHEME=qt6ct
 # Fusion читает палитру noctalia.conf; в niri-сессии до перелогина может
 # остаться старый QT_STYLE_OVERRIDE=kvantum, поэтому фиксируем и в shell.
 export QT_STYLE_OVERRIDE=Fusion
-export XCURSOR_THEME=Bibata-Modern-Amber
+export XCURSOR_THEME=Bibata-Modern-Classic
 export XCURSOR_SIZE=24
 
 # Rust

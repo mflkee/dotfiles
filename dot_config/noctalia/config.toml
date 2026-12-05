@@ -26,12 +26,12 @@ corner_radius_scale = 1.1
 
 [bar.default]
 thickness = 36
-margin_edge = 8
-margin_ends = 16
+margin_edge = 0
+margin_ends = 0
 padding = 18
-radius = 16
+radius = 0
 background_opacity = 0.82
-border_width = 1
+border_width = 0
 border = "outline_variant"
 shadow = true
 concave_edge_corners = false
@@ -59,3 +59,7 @@ start = [ "launcher", "wallpaper", "workspaces", "oc-usage" ]
 type = "mflkee/awgq:vpn"
 show_config = true
 refresh_seconds = 3
+
+[widget.keyboard_layout]
+color = "primary"
+font_weight = 700
