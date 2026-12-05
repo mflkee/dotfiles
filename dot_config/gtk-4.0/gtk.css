@@ -1,0 +1,4 @@
+/* GTK4: палитра Noctalia (Vesper) поверх adw-gtk3-dark.
+ * Старые симлинки на Tokyonight-Dark удалены, чтобы GTK4/libadwaita
+ * не подхватывали чужую тему. */
+@import url("noctalia.css");
