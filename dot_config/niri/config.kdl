@@ -3,7 +3,7 @@
 // Check the wiki for a full description of the configuration:
 // https://yalter.github.io/niri/Configuration:-Introduction
 
-// Единый курсор Vesper/Bibata для niri и всех дочерних приложений.
+// Единый курсор Bibata-Modern-Classic (чёрный) для niri и дочерних приложений.
 cursor {
     xcursor-theme "Bibata-Modern-Classic"
     xcursor-size 24
