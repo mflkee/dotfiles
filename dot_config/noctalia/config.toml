@@ -7,6 +7,11 @@
 [plugins]
 enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq" ]
 
+# Экран блокировки: один фиксированный эффект вместо случайного пула из 12.
+# crt = «старый телевизор гаснет в точку».
+[lockscreen]
+transition = [ "crt" ]
+
 [bar.default]
 center = [ "clock", "cat" ]
 end = [
