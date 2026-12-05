@@ -11,8 +11,30 @@ enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq" ]
 # crt = «старый телевизор гаснет в точку».
 [lockscreen]
 transition = [ "crt" ]
+transition_duration = 1200.0
+blurred_desktop = true
+blur_intensity = 0.5
+tint_intensity = 0.15
+
+# Noctalia v5: niri раскрашивается статически в dot_config/niri/config.kdl,
+# поэтому генератор niri отключён — иначе он перетирает декларативный конфиг.
+# Список built-in шаблонов живёт в dot_config/noctalia/templates.toml.
+
+[shell]
+font_family = "FiraCode Nerd Font Mono"
+corner_radius_scale = 1.1
 
 [bar.default]
+thickness = 36
+margin_edge = 8
+margin_ends = 16
+padding = 18
+radius = 16
+background_opacity = 0.82
+border_width = 1
+border = "outline"
+shadow = true
+concave_edge_corners = false
 center = [ "clock", "cat" ]
 end = [
     "media",

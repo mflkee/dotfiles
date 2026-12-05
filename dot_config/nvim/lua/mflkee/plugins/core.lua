@@ -88,9 +88,10 @@ vim.keymap.set('n', '[b', '<cmd>BufferLineCyclePrev<cr>', { desc = 'Previous buf
 vim.keymap.set('n', '<leader>c', '<cmd>bdelete<cr>', { desc = 'Close buffer' })
 
 -- [[ Colorscheme ]]
--- Ayu dark (base16-ayu) — общая палитра всей системы.
+-- Vesper приходит из matugen.lua (генерируется Noctalia).
+-- Fallback до его загрузки — нейтральный тёмный base16.
 vim.pack.add { gh 'RRethy/base16-nvim' }
-vim.cmd.colorscheme 'base16-ayu-dark'
+vim.cmd.colorscheme 'base16-default-dark'
 
 -- [[ render-markdown: markdown preview rendering (github-style) ]]
 vim.pack.add { gh 'nvim-tree/nvim-web-devicons' }

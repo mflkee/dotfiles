@@ -15,10 +15,10 @@ dot_config/systemd/
 {{ end -}}
 projects/**/.venv/
 dot_config/mimeapps.list
-dot_config/qt6ct/qt6ct.conf
 
 # Noctalia v5 manages these via theme templates + apply.sh
 dot_config/noctalia/plugins/
+dot_config/niri/noctalia.kdl
 dot_config/alacritty/themes/
 dot_config/btop/themes/
 dot_config/cava/themes/
@@ -43,6 +43,7 @@ dot_config/qt6ct/colors/
 !.local/share/noctalia/plugins/awgq/
 .config/nvim/.git
 .config/nvim/nvim-pack-lock.json
+dot_config/nvim/lua/matugen.lua
 
 # Per-machine secret tokens: sidecar файл рядом с конфигом dsync (0600).
 # Главный config.toml управляется chezmoi и перегенерируется при apply —

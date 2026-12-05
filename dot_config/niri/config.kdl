@@ -3,6 +3,12 @@
 // Check the wiki for a full description of the configuration:
 // https://yalter.github.io/niri/Configuration:-Introduction
 
+// Единый курсор Vesper/Bibata для niri и всех дочерних приложений.
+environment {
+    XCURSOR_THEME "Bibata-Modern-Amber"
+    XCURSOR_SIZE "24"
+}
+
 // Input device configuration.
 // Find the full list of options on the wiki:
 // https://yalter.github.io/niri/Configuration:-Input
@@ -78,7 +84,7 @@ input {
 // https://yalter.github.io/niri/Configuration:-Layout
 layout {
     // Set gaps around windows in logical pixels.
-    gaps 12
+    gaps 14
 
     // When to center a column when changing focus, options are:
     // - "never", default behavior, focusing an off-screen column will keep at the left
@@ -138,13 +144,13 @@ layout {
         // - CSS-like notation: "rgb(255, 127, 0)", rgba(), hsl() and a few others.
 
         // Color of the ring on the active monitor.
-        active-color "#e6b450"
+        active-color "#ffc799"
 
         // Color of the ring on inactive monitors.
         //
         // The focus ring only draws around the active window, so the only place
         // where you can see its inactive-color is on other monitors.
-        inactive-color "#202229"
+        inactive-color "#1c1c1c"
 
         // You can also use gradients. They take precedence over solid colors.
         // Gradients are rendered the same as CSS linear-gradient(angle, from, to).
@@ -169,11 +175,11 @@ layout {
         on
 
         width 2
-        active-color "#202229"
-        inactive-color "#131721"
+        active-color "#ffc799"
+        inactive-color "#1c1c1c"
 
         // Color of the border around windows that request your attention.
-        urgent-color "#f07178"
+        urgent-color "#ff8080"
 
         // Gradients can use a few different interpolation color spaces.
         // For example, this is a pastel rainbow gradient via in="oklch longer hue".
@@ -181,6 +187,17 @@ layout {
         // active-gradient from="#e5989b" to="#ffb4a2" angle=45 relative-to="workspace-view" in="oklch longer hue"
 
         // inactive-gradient from="#505050" to="#808080" angle=45 relative-to="workspace-view"
+    }
+
+    // Vesper: подсветка вкладок и вставки в тон рамкам.
+    tab-indicator {
+        active-color "#ffc799"
+        inactive-color "#1c1c1c"
+        urgent-color "#ff8080"
+    }
+
+    insert-hint {
+        color "#ffc79980"
     }
 
     // You can enable drop shadows for windows.
@@ -208,7 +225,7 @@ layout {
         // pixels and match the CSS box-shadow properties.
 
         // Softness controls the shadow blur radius.
-        softness 56
+        softness 48
 
         // Spread expands the shadow.
         spread 2
@@ -217,7 +234,7 @@ layout {
         offset x=0 y=8
 
         // You can also change the shadow color and opacity.
-        color "#00000028"
+        color "#00000055"
     }
 
     // Struts shrink the area occupied by windows, similarly to layer-shell panels.
@@ -250,7 +267,7 @@ spawn-sh-at-startup "sh $HOME/.config/niri/set-outputs.sh"
 spawn-sh-at-startup "sh $HOME/.local/bin/polkit-agent-ensure"
 
 // Keep GTK and libadwaita apps on the dark variant in non-GNOME sessions.
-spawn-sh-at-startup "gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'; gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'; gsettings set org.gnome.desktop.interface icon-theme 'Tela-circle-yellow'; gsettings set org.gnome.desktop.interface cursor-theme 'Adwaita'; gsettings set org.gnome.desktop.interface cursor-size 24; gsettings set org.gnome.desktop.interface font-name 'FiraCode Nerd Font Mono 11'"
+spawn-sh-at-startup "gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'; gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'; gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'; gsettings set org.gnome.desktop.interface cursor-theme 'Bibata-Modern-Amber'; gsettings set org.gnome.desktop.interface cursor-size 24; gsettings set org.gnome.desktop.interface font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface monospace-font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface document-font-name 'FiraCode Nerd Font Mono 11'"
 
 // Раскладка для X11/XWayland-приложений.
 // XWayland-satellite (X-сервер, через который идут X11-приложения) поднимается со своей
@@ -339,7 +356,7 @@ window-rule {
 // Example: enable rounded corners for all windows.
 // (This example rule is commented out with a "/-" in front.)
 window-rule {
-    geometry-corner-radius 8
+    geometry-corner-radius 12
     clip-to-geometry true
 }
 
@@ -757,4 +774,9 @@ binds {
     Mod+Shift+P { power-off-monitors; }
 }
 
-include "noctalia.kdl"
+recent-windows {
+    highlight {
+        active-color "#ffc799"
+        urgent-color "#ff8080"
+    }
+}

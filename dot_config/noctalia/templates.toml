@@ -1,3 +1,26 @@
+# Единый источник включённых built-in шаблонов Noctalia.
+# niri сюда не входит: его цвета заданы статически в dot_config/niri/config.kdl,
+# иначе Noctalia-генератор перетирает декларативный конфиг.
 [theme.templates]
 enable_builtin_templates = true
-builtin_ids = ["ghostty", "gtk3", "gtk4"]
+builtin_ids = [
+    "alacritty",
+    "btop",
+    "cava",
+    "emacs",
+    "foot",
+    "gtk3",
+    "gtk4",
+    "ghostty",
+    "helix",
+    "hyprland",
+    "kcolorscheme",
+    "kitty",
+    "labwc",
+    "mango",
+    "qt",
+    "scroll",
+    "starship",
+    "sway",
+    "wezterm"
+]

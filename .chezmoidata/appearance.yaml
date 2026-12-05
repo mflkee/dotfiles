@@ -2,19 +2,19 @@ appearance:
   theme:
     gtk: adw-gtk3-dark
     gtk_prefer_dark: true
-    qt: kvantum
+    qt: fusion
     kvantum: KvAdaptaDark
     color_scheme: prefer-dark
   icons:
-    name: Tela-circle-yellow
+    name: Papirus-Dark
     fallback: Adwaita
   fonts:
     main: "FiraCode Nerd Font Mono 11"
     monospace: "FiraCode Nerd Font Mono 11"
-    document: "Noto Sans 11"
-    window_title: "Noto Sans Bold 11"
+    document: "FiraCode Nerd Font Mono 11"
+    window_title: "FiraCode Nerd Font Mono Bold 11"
   cursor:
-    theme: Adwaita
+    theme: Bibata-Modern-Amber
     size: 24
   profiles:
     archlinux-notebook:
@@ -22,22 +22,22 @@ appearance:
         gaps: 14
         centerFocusedColumn: on-overflow
         borderWidth: 2
-        borderActiveColor: '#e6b450'
-        borderInactiveColor: '#202229'
-        shadowSoftness: 56
+        borderActiveColor: '#ffc799'
+        borderInactiveColor: '#1c1c1c'
+        shadowSoftness: 48
         shadowSpread: 2
         shadowOffsetY: 8
-        shadowColor: '#00000028'
-        cornerRadius: 8
+        shadowColor: '#00000055'
+        cornerRadius: 12
     archlinux-desktop:
       niri:
         gaps: 14
         centerFocusedColumn: on-overflow
         borderWidth: 2
-        borderActiveColor: '#e6b450'
-        borderInactiveColor: '#202229'
-        shadowSoftness: 56
+        borderActiveColor: '#ffc799'
+        borderInactiveColor: '#1c1c1c'
+        shadowSoftness: 48
         shadowSpread: 2
         shadowOffsetY: 8
-        shadowColor: '#00000028'
-        cornerRadius: 8
+        shadowColor: '#00000055'
+        cornerRadius: 12

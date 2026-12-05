@@ -26,36 +26,37 @@ for key in ["theme", "plugins", "shell"]:
     if key in settings:
         profile[key] = settings[key]
 
-# Write theme-profile.toml
+def toml_value(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False)
+    if isinstance(v, list):
+        return "[ " + ", ".join(toml_value(x) for x in v) + " ]"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    raise TypeError(f"unsupported TOML value: {v!r}")
+
+def emit_table(prefix, data, indent=0):
+    pad = "    " * indent
+    lines = []
+    scalars = {k: v for k, v in data.items() if not isinstance(v, dict)}
+    tables = {k: v for k, v in data.items() if isinstance(v, dict)}
+    if prefix:
+        lines.append(f"{pad}[{prefix}]")
+    for k, v in scalars.items():
+        lines.append(f"{pad}{k} = {toml_value(v)}")
+    for k, v in tables.items():
+        lines.append("")
+        child = f"{prefix}.{k}" if prefix else k
+        lines.extend(emit_table(child, v, indent + 1))
+    return lines
+
 content = "# Noctalia Theme Profile\n"
 content += "# Exported automatically by noctalia-theme-export\n"
 content += "# Do not edit manually — changes will be overwritten\n\n"
-for section, data in profile.items():
-    if isinstance(data, dict):
-        content += f"[{section}]\n"
-        for k, v in data.items():
-            if isinstance(v, dict):
-                content += f"\n    [{section}.{k}]\n"
-                for kk, vv in v.items():
-                    if isinstance(vv, list):
-                        items = ", ".join(f'"{x}"' if isinstance(x, str) else str(x) for x in vv)
-                        content += f"    {kk} = [ {items} ]\n"
-                    elif isinstance(vv, bool):
-                        content += f"    {kk} = {'true' if vv else 'false'}\n"
-                    elif isinstance(vv, str):
-                        content += f'    {kk} = "{vv}"\n'
-                    else:
-                        content += f"    {kk} = {vv}\n"
-            elif isinstance(v, list):
-                items = ", ".join(f'"{x}"' if isinstance(x, str) else str(x) for x in v)
-                content += f"{k} = [ {items} ]\n"
-            elif isinstance(v, bool):
-                content += f"{k} = {'true' if v else 'false'}\n"
-            elif isinstance(v, str):
-                content += f'{k} = "{v}"\n'
-            else:
-                content += f"{k} = {v}\n"
-    content += "\n"
+content += "\n".join(emit_table("", profile))
+content += "\n"
 
 for path in [PROFILE, DOTFILES_PROFILE]:
     os.makedirs(os.path.dirname(path), exist_ok=True)

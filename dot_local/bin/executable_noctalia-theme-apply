@@ -21,24 +21,33 @@ with open(PROFILE, "rb") as f:
 with open(SETTINGS, "r") as f:
     lines = f.readlines()
 
-def fmt_val(v):
-    if isinstance(v, list):
-        items = ", ".join(f'"{x}"' if isinstance(x, str) else str(x) for x in v)
-        return f"[ {items} ]"
+import json
+
+def toml_value(v):
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, str):
-        return f'"{v}"'
-    return str(v)
+        return json.dumps(v, ensure_ascii=False)
+    if isinstance(v, list):
+        return "[ " + ", ".join(toml_value(x) for x in v) + " ]"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    raise TypeError(f"unsupported TOML value: {v!r}")
 
-def dict_to_toml(data, indent=0):
-    """Convert flat dict (no nested dicts) to TOML lines"""
+def emit_table(prefix, data, indent=0):
     pad = "    " * indent
-    result = []
-    for k, v in data.items():
-        if not isinstance(v, dict):
-            result.append(f"{pad}{k} = {fmt_val(v)}")
-    return "\n".join(result)
+    lines = []
+    scalars = {k: v for k, v in data.items() if not isinstance(v, dict)}
+    tables = {k: v for k, v in data.items() if isinstance(v, dict)}
+    if prefix:
+        lines.append(f"{pad}[{prefix}]")
+    for k, v in scalars.items():
+        lines.append(f"{pad}{k} = {toml_value(v)}")
+    for k, v in tables.items():
+        lines.append("")
+        child = f"{prefix}.{k}" if prefix else k
+        lines.extend(emit_table(child, v, indent + 1))
+    return lines
 
 def find_section_range(lines, section_name):
     """Find start and end line indices for a TOML section (including subsections)"""
@@ -60,18 +69,8 @@ def replace_section(lines, section_name, new_data):
     if start is None:
         return lines
 
-    # Build new section
-    new_lines = [f"[{section_name}]\n"]
-    flat = {k: v for k, v in new_data.items() if not isinstance(v, dict)}
-    if flat:
-        new_lines.append(dict_to_toml(flat) + "\n")
-
-    # Add subsections
-    for k, v in new_data.items():
-        if isinstance(v, dict):
-            new_lines.append(f"\n    [{section_name}.{k}]\n")
-            new_lines.append(dict_to_toml(v, indent=1) + "\n")
-
+    new_lines = [line + "\n" for line in emit_table(section_name, new_data)]
+    new_lines.append("\n")
     return lines[:start] + new_lines + lines[end:]
 
 for key in ["theme", "plugins", "shell"]:
