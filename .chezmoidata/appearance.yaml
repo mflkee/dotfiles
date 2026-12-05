@@ -19,7 +19,7 @@ appearance:
   profiles:
     archlinux-notebook:
       niri:
-        gaps: 14
+        gaps: 10
         centerFocusedColumn: on-overflow
         borderWidth: 2
         borderActiveColor: '#ffc799'
@@ -31,7 +31,7 @@ appearance:
         cornerRadius: 12
     archlinux-desktop:
       niri:
-        gaps: 14
+        gaps: 10
         centerFocusedColumn: on-overflow
         borderWidth: 2
         borderActiveColor: '#ffc799'
