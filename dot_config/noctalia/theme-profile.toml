@@ -3,14 +3,25 @@
 # Do not edit manually — changes will be overwritten
 
 [theme]
-community_palette = "Miasma"
+builtin = "Ayu"
+community_palette = "Vesper"
 mode = "dark"
 source = "community"
+wallpaper_scheme = "m3-content"
 
     [theme.templates]
-    builtin_ids = [ "alacritty", "btop", "cava", "emacs", "foot", "gtk3", "gtk4", "ghostty", "helix", "hyprland", "kcolorscheme", "kitty", "labwc", "mango", "niri", "qt", "scroll", "starship", "sway", "wezterm" ]
-    community_ids = [ "antigravity", "opencode", "pi-agent", "feishin", "pear-desktop", "spicetify", "tauon", "pywalfox", "pywalfox-beta4", "zen-browser", "discord", "nchat", "telegram", "neovim", "obsidian", "vscode", "zed", "heroiclauncher", "prismlauncher", "steam", "fuzzel", "rofi", "velo", "vicinae", "walker", "obs", "zathura", "hyprtoolkit", "papirus-icons", "snappy-switcher", "bat", "lazygit", "yazi" ]
+    community_ids = [ "antigravity", "opencode", "pi-agent", "feishin", "pear-desktop", "spicetify", "tauon", "ytm-player", "pywalfox", "pywalfox-beta4", "qutebrowser", "zen-browser", "discord", "nchat", "senpai", "telegram", "driftwm", "blender", "darktable", "gimp", "inkscape", "libreoffice", "micro", "obsidian", "vscode", "zed", "heroiclauncher", "prismlauncher", "steam", "fuzzel", "rofi", "velo", "vicinae", "walker", "fastfetch", "obs", "siyuan", "zathura", "zellij", "hyprtoolkit", "papirus-icons", "snappy-switcher", "bat", "lazygit", "rio", "yazi" ]
+    user = {'noctwhspr_mic_osd': {'input_path': '/home/mflkee/.config/noctalia/templates/noctwhspr-mic-osd.css', 'output_path': '/home/mflkee/.config/hyprwhspr/theme/mic-osd.css'}}
+
+[plugins]
+enabled = [ "noctalia/bongocat", "mflkee/awgq", "goodroot/noctwhspr", "mflkee/opencode-go-usage" ]
 
 [shell]
 lang = "ru"
+polkit_agent = true
+screen_time_enabled = true
+settings_show_advanced = false
+
+    [shell.panel]
+    transparency_mode = "glass"
 
