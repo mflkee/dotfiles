@@ -12,7 +12,7 @@ enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq" ]
 [lockscreen]
 transition = [ "crt" ]
 transition_duration = 1200.0
-blurred_desktop = true
+blurred_desktop = false
 blur_intensity = 0.5
 tint_intensity = 0.15
 
@@ -32,7 +32,7 @@ padding = 18
 radius = 16
 background_opacity = 0.82
 border_width = 1
-border = "outline"
+border = "outline_variant"
 shadow = true
 concave_edge_corners = false
 center = [ "clock", "cat" ]
