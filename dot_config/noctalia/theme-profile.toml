@@ -11,7 +11,7 @@
     wallpaper_scheme = "m3-content"
 
         [theme.templates]
-        community_ids = [ "antigravity", "opencode", "pi-agent", "feishin", "pear-desktop", "spicetify", "tauon", "ytm-player", "pywalfox", "pywalfox-beta4", "qutebrowser", "zen-browser", "discord", "nchat", "senpai", "telegram", "driftwm", "blender", "darktable", "gimp", "inkscape", "libreoffice", "micro", "obsidian", "vscode", "zed", "heroiclauncher", "prismlauncher", "steam", "fuzzel", "rofi", "velo", "vicinae", "walker", "fastfetch", "obs", "siyuan", "zathura", "zellij", "hyprtoolkit", "papirus-icons", "snappy-switcher", "bat", "lazygit", "rio", "yazi" ]
+        community_ids = [ "antigravity", "opencode", "pi-agent", "feishin", "pear-desktop", "spicetify", "tauon", "ytm-player", "pywalfox", "pywalfox-beta4", "qutebrowser", "zen-browser", "discord", "nchat", "senpai", "telegram", "driftwm", "blender", "darktable", "gimp", "inkscape", "libreoffice", "micro", "obsidian", "vscode", "zed", "heroiclauncher", "prismlauncher", "steam", "fuzzel", "rofi", "velo", "vicinae", "walker", "fastfetch", "obs", "siyuan", "zathura", "zellij", "hyprtoolkit", "papirus-icons", "snappy-switcher", "bat", "lazygit", "rio", "yazi", "neovim" ]
 
             [theme.templates.user]
 
