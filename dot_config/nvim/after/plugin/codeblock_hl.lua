@@ -1,5 +1,5 @@
 -- Подкрутка подсветки кода (в т.ч. блоков ```lang``` в markdown):
---   • палитра деревоситтер-групп @* в стиле ayu — глобально для всех языков,
+--   • палитра деревоситтер-групп @* в стиле Vesper — глобально для всех языков,
 --     плюс пример точечного оверрайда (@keyword.rust);
 --   • фон кодового блока render-markdown (RenderMarkdownCode) вместо ColorColumn.
 --
@@ -12,16 +12,16 @@
 
 local function set()
   -- Палитра кода (все языки сразу)
-  vim.api.nvim_set_hl(0, '@keyword', { fg = '#e6b450', bold = true })
-  vim.api.nvim_set_hl(0, '@string', { fg = '#aad94c' })
-  vim.api.nvim_set_hl(0, '@function', { fg = '#59c2ff' })
-  vim.api.nvim_set_hl(0, '@type', { fg = '#8ed8f1' })
+  vim.api.nvim_set_hl(0, '@keyword', { fg = '#ffc799', bold = true })
+  vim.api.nvim_set_hl(0, '@string', { fg = '#99ffe4' })
+  vim.api.nvim_set_hl(0, '@function', { fg = '#80b3ff' })
+  vim.api.nvim_set_hl(0, '@type', { fg = '#99ffe4' })
   vim.api.nvim_set_hl(0, '@number', { fg = '#39bae6' })
   vim.api.nvim_set_hl(0, '@constant', { fg = '#39bae6' })
   vim.api.nvim_set_hl(0, '@comment', { fg = '#595f6a', italic = true })
 
   -- Точечно по языку (перекрывает глобальные @* только для rust)
-  vim.api.nvim_set_hl(0, '@keyword.rust', { fg = '#e6b450', bold = true })
+  vim.api.nvim_set_hl(0, '@keyword.rust', { fg = '#ffc799', bold = true })
 
   -- Фон кодового блока в render-markdown (было: ColorColumn)
   vim.api.nvim_set_hl(0, 'RenderMarkdownCode', { bg = '#1e222a' })

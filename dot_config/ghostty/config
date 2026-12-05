@@ -56,5 +56,5 @@ window-show-tab-bar = never
 # Minimum contrast for readability
 minimum-contrast = 1.1
 
-# Ayu dark (base16-ayu) — палитра всей системы
+# Vesper (Noctalia palette) — палитра всей системы
 theme = noctalia

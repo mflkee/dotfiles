@@ -63,32 +63,32 @@ zinit snippet OMZ::plugins/git/git.plugin.zsh
 # --------------------
 # zsh-syntax-highlighting (должен быть загружен до zsh-vi-mode)
 typeset -gA ZSH_HIGHLIGHT_STYLES
-# Ayu: акцент #e6b450, ссылки-пути синие, команды светлые, ошибки красные.
+# Ayu: акцент #ffc799, ссылки-пути синие, команды светлые, ошибки красные.
 ZSH_HIGHLIGHT_STYLES[default]=none
-ZSH_HIGHLIGHT_STYLES[unknown-token]=fg=#f07178
-ZSH_HIGHLIGHT_STYLES[reserved-word]=fg=#ffb454
-ZSH_HIGHLIGHT_STYLES[alias]=fg=#aad94c
-ZSH_HIGHLIGHT_STYLES[builtin]=fg=#aad94c
-ZSH_HIGHLIGHT_STYLES[function]=fg=#59c2ff
-ZSH_HIGHLIGHT_STYLES[command]=fg=#aad94c
-ZSH_HIGHLIGHT_STYLES[precommand]=fg=#e6b450
-ZSH_HIGHLIGHT_STYLES[commandseparator]=fg=#f07178
-ZSH_HIGHLIGHT_STYLES[hashed-command]=fg=#aad94c
-ZSH_HIGHLIGHT_STYLES[path]=fg=#59c2ff,underline
+ZSH_HIGHLIGHT_STYLES[unknown-token]=fg=#ff8080
+ZSH_HIGHLIGHT_STYLES[reserved-word]=fg=#ffc799
+ZSH_HIGHLIGHT_STYLES[alias]=fg=#99ffe4
+ZSH_HIGHLIGHT_STYLES[builtin]=fg=#99ffe4
+ZSH_HIGHLIGHT_STYLES[function]=fg=#80b3ff
+ZSH_HIGHLIGHT_STYLES[command]=fg=#99ffe4
+ZSH_HIGHLIGHT_STYLES[precommand]=fg=#ffc799
+ZSH_HIGHLIGHT_STYLES[commandseparator]=fg=#ff8080
+ZSH_HIGHLIGHT_STYLES[hashed-command]=fg=#99ffe4
+ZSH_HIGHLIGHT_STYLES[path]=fg=#80b3ff,underline
 ZSH_HIGHLIGHT_STYLES[path_prefix]=none
-ZSH_HIGHLIGHT_STYLES[globbing]=fg=#ffb454
-ZSH_HIGHLIGHT_STYLES[history-expansion]=fg=#ffb454
-ZSH_HIGHLIGHT_STYLES[single-hyphen-option]=fg=#59c2ff
-ZSH_HIGHLIGHT_STYLES[double-hyphen-option]=fg=#59c2ff
-ZSH_HIGHLIGHT_STYLES[back-quoted-argument]=fg=#3e4b59
-ZSH_HIGHLIGHT_STYLES[single-quoted-argument]=fg=#e6e1cf
-ZSH_HIGHLIGHT_STYLES[double-quoted-argument]=fg=#e6e1cf
-ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]=fg=#e6e1cf
-ZSH_HIGHLIGHT_STYLES[assign]=fg=#e6e1cf
-ZSH_HIGHLIGHT_STYLES[autodirectory]=fg=#59c2ff
+ZSH_HIGHLIGHT_STYLES[globbing]=fg=#ffc799
+ZSH_HIGHLIGHT_STYLES[history-expansion]=fg=#ffc799
+ZSH_HIGHLIGHT_STYLES[single-hyphen-option]=fg=#80b3ff
+ZSH_HIGHLIGHT_STYLES[double-hyphen-option]=fg=#80b3ff
+ZSH_HIGHLIGHT_STYLES[back-quoted-argument]=fg=#505050
+ZSH_HIGHLIGHT_STYLES[single-quoted-argument]=fg=#ffffff
+ZSH_HIGHLIGHT_STYLES[double-quoted-argument]=fg=#ffffff
+ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]=fg=#ffffff
+ZSH_HIGHLIGHT_STYLES[assign]=fg=#ffffff
+ZSH_HIGHLIGHT_STYLES[autodirectory]=fg=#80b3ff
 zinit light zsh-users/zsh-syntax-highlighting
 zinit light zsh-users/zsh-autosuggestions
-ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=#8e959e"
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=#a0a0a0"
 # zinit light agkozak/zsh-z # replaced by zoxide
 zinit light MichaelAquilina/zsh-you-should-use
 
@@ -243,10 +243,10 @@ fi
 # Инициализация Atuin (волшебная история shell)
 eval "$(atuin init zsh)"
 
-# Tokyonight цвета для fzf
+# Vesper цвета для fzf
 export FZF_DEFAULT_OPTS="
-  --color=bg:#1a1b26,bg+:#292e42,fg:#c0caf5,fg+:#c0caf5,hl:#bb9af7,hl+:#bb9af7
-  --color=info:#7dcfff,prompt:#7aa2f7,pointer:#7aa2f7,marker:#9ece6a,spinner:#9ece6a,header:#7aa2f7"
+  --color=bg:#0c0c0c,bg+:#1c1c1c,fg:#ffffff,fg+:#ffffff,hl:#ffc799,hl+:#ffc799
+  --color=info:#99ffe4,prompt:#ffc799,pointer:#ffc799,marker:#99ffe4,spinner:#99ffe4,header:#99ffe4"
 export FZF_CTRL_T_OPTS="--preview 'bat --color=always --line-range :500 {} 2>/dev/null || tree -C {} | head -100'"
 export FZF_ALT_C_OPTS="--preview 'tree -C {} | head -50'"
 # ================================================================

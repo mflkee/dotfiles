@@ -1,29 +1,29 @@
-# Ayu colors for lsd
-user: e6e1cf
-group: bfbdb6
+# Vesper colors for lsd
+user: ffffff
+group: a0a0a0
 permission:
-  read: e6e1cf
-  write: ffb454
-  exec: aad94c
-  stick: 3e4b59
-  setuid: e6e1cf
-  setgid: e6e1cf
-  other_read: bfbdb6
-  other_write: ffb454
-  other_exec: aad94c
+  read: ffffff
+  write: ffc799
+  exec: 99ffe4
+  stick: 505050
+  setuid: fbadff
+  setgid: fbadff
+  other_read: a0a0a0
+  other_write: ffc799
+  other_exec: 99ffe4
 date:
-  hour-old: bfbdb6
-  day-old: 848b95
-  older: 3e4b59
+  hour-old: ffffff
+  day-old: a0a0a0
+  older: 505050
 size:
-  none: 202229
-  small: bfbdb6
-  medium: e6e1cf
-  large: f2f0e7
+  none: 1c1c1c
+  small: a0a0a0
+  medium: ffffff
+  large: ffc799
 inode:
-  valid: 3e4b59
-  invalid: f07178
+  valid: 505050
+  invalid: ff8080
 links:
-  valid: 59c2ff
-  invalid: f07178
-tree-edge: 202229
+  valid: 80b3ff
+  invalid: ff8080
+tree-edge: 1c1c1c

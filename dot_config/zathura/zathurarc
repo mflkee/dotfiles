@@ -1,5 +1,5 @@
 # ~/.config/zathura/zathurarc — пользовательский конфиг zathura.
-# Ayu-палитра генерируется Noctalia в отдельный файл noctaliarc,
+# Vesper-палитра генерируется Noctalia в отдельный файл noctaliarc,
 # поэтому подключаем её здесь (zathura читает именно zathurarc).
 include noctaliarc
 

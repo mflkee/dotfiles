@@ -3,7 +3,7 @@ require("git"):setup()
 
 -- Yatline рисует верхнюю (header) и нижнюю (status) строки yazi. Без явной
 -- темы он берёт свои чёрно-белые умолчания (style_a/b/c = white/black),
--- поэтому бары не совпадали с flavor `noctalia` (ayu-палитра) у списка файлов.
+-- поэтому бары не совпадали с flavor `noctalia` (Vesper-палитра) у списка файлов.
 -- Ниже — та же палитра, что в flavors/noctalia.yazi/flavor.toml.
 require("yatline"):setup({
 	theme = {
