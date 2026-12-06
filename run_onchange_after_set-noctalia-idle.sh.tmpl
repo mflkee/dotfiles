@@ -8,10 +8,9 @@
 #   стадия 1: 600s — блокировка с графическим вводом пароля;
 #   стадия 2: 900s — мониторы гаснут по DPMS.
 #
-# Watchdog (`noctalia-lock-watchdog.timer`) — workaround для старого Noctalia,
-# который не рисует локскрин. Он строго opt-in через machines.yaml
-# (`noctalia_lock_watchdog: true`), чтобы «починка ноутбука» не включалась на
-# десктопе и не ломала его.
+# Watchdog (`noctalia-lock-watchdog.timer`) — страховка от мёртвого lock-клиента
+# (output removal/DPMS). Он строго opt-in через machines.yaml
+# (`noctalia_lock_watchdog: true`), чтобы не включать авто-unlock на чужих машинах.
 #
 # hash-files: {{ include "dot_local/bin/executable_noctalia-set-idle" | sha256sum }}
 

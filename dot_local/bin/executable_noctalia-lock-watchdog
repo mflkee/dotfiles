@@ -21,8 +21,18 @@
 #   3. Спасение сначала через `loginctl unlock-session` (снимает secure-состояние
 #      без перезапуска оболочки), и только если не вышло — рестарт оболочки.
 #
+# v3 (2026-12-06) — после инцидента «цветной фон, пароль не вводится»:
+#   Noctalia может быть ЖИВА, но уже не в locked-состоянии (перезапустилась
+#   после падения клиента лока), тогда v2 считала лок нормальным и не спасала.
+#   Теперь проверяем ДВА источника отдельно:
+#     • logind LockHint=yes, а noctalia msg status locked=false/не отвечает
+#       → сессия фактически заперта без рабочего локскрина;
+#     • noctalia locked=true → обычный лок, не трогаем.
+#   После LOCK_WATCHDOG_TIMEOUT пытаемся loginctl unlock-session, затем
+#   перезапускаем оболочку, чтобы вернуть бар/десктоп.
+#
 # Настройка (в noctalia-lock-watchdog.service):
-#   LOCK_WATCHDOG_TIMEOUT=120     сколько секунд ждать при отсутствии noctalia
+#   LOCK_WATCHDOG_TIMEOUT=120     сколько секунд ждать при сломанном локскрине
 #   LOCK_WATCHDOG_MIN_INTERVAL=30  пауза перед повторной попыткой
 #
 # Состояние: ${XDG_CACHE_HOME:-~/.cache}/noctalia-lock-watchdog/locked-since
@@ -37,11 +47,6 @@ log() {
     printf '%s [lock-watchdog] %s\n' "$(date -Is)" "$*" >&2
 }
 
-# Жив ли noctalia (клиент лока / оболочка). Если отвечает — рисует локскрин.
-noctalia_alive() {
-    noctalia msg status >/dev/null 2>&1
-}
-
 # Ищем ID графической сессии: сначала из окружения, иначе последняя активная.
 session_id() {
     if [ -n "${XDG_SESSION_ID:-}" ]; then
@@ -52,40 +57,49 @@ session_id() {
         awk -v u="$USER" '$3 == u { print $1 }' | tail -1
 }
 
-# Заблокирована ли сессия: сперва сам noctalia, на случай его смерти — logind.
-is_locked() {
-    if out=$(noctalia msg status 2>/dev/null); then
-        case "$out" in
-            *'"locked": true'*) return 0 ;;
-            *) return 1 ;;
-        esac
-    fi
-    sid=$(session_id)
+logind_locked() {
+    sid="$(session_id || true)"
     [ -n "$sid" ] || return 1
     [ "$(loginctl show-session "$sid" -p LockHint --value 2>/dev/null)" = "yes" ]
 }
 
 now=$(date +%s)
 
-if ! is_locked; then
+# Один запрос статуса: alive = команда отработала; locked = сам рапортует лок.
+noctalia_alive=0
+noctalia_out=""
+if noctalia_out="$(noctalia msg status 2>/dev/null)"; then
+    noctalia_alive=1
+fi
+
+if [ "$noctalia_alive" = 1 ]; then
+    case "$noctalia_out" in
+        *'"locked": true'*)
+            # Обычный рабочий локскрин — не трогаем.
+            rm -f "$STATE_FILE"
+            exit 0
+            ;;
+    esac
+fi
+
+# logind не считает сессию заблокированной — делать нечего.
+if ! logind_locked; then
     rm -f "$STATE_FILE"
     exit 0
 fi
 
-# ── ГЛАВНОЕ ПРАВИЛО v2 ──────────────────────────────────────────────────────
-# Сессия заблокирована, но noctalia жива и сама её заблокировала — это обычный
-# лок, а не зависание. Ничего не трогаем (иначе пользователь возвращается к
-# разблокированному компу, а в худшем случае — к сломанному niri).
-if noctalia_alive; then
-    rm -f "$STATE_FILE"
-    exit 0
+# Сюда дошли только если logind LockedHint=yes, а noctalia НЕ в locked-состоянии:
+# либо она умерла/зависла, либо перезапустилась и не смогла восстановить локскрин.
+if [ "$noctalia_alive" = 1 ]; then
+    state_desc="noctalia жива, но не в locked-состоянии"
+else
+    state_desc="noctalia не отвечает"
 fi
 
-# Дальше — только случай «сессия заблокирована, рисовать некому».
 if [ ! -f "$STATE_FILE" ]; then
     mkdir -p "$STATE_DIR"
     printf '%s\n' "$now" >"$STATE_FILE"
-    log "сессия заблокирована, noctalia не запущена — жду до ${TIMEOUT}s"
+    log "$state_desc — сессия locked по logind, жду до ${TIMEOUT}s"
     exit 0
 fi
 
@@ -99,16 +113,18 @@ if [ "$age" -lt "$TIMEOUT" ]; then
     exit 0
 fi
 
-# ── Спасение: сперва снять блокировку сессии, оболочку трогать только как откат ──
+# ── Спасение: снять блокировку loginctl и вернуть оболочку ─────────────────
 sid="$(session_id || true)"
 if [ -n "$sid" ] && loginctl unlock-session "$sid" >/dev/null 2>&1; then
-    log "локскрин не отрисовался (noctalia нет ${age}s) — сессию $sid разблокировал loginctl"
+    log "$state_desc ${age}s — сессию $sid разблокировал loginctl, перезапускаю noctalia"
+    systemctl --user restart noctalia-shell.service >/dev/null 2>&1 || true
     rm -f "$STATE_FILE"
     exit 0
 fi
 
+# loginctl не помог (polkit/занятая сессия) — пробуем перезапустить оболочку.
 if systemctl --user restart noctalia-shell.service; then
-    log "локскрин не отрисовался, loginctl не помог — перезапустил noctalia-shell"
+    log "$state_desc ${age}s, loginctl не помог — перезапустил noctalia-shell"
 else
     log "не удалось снять блокировку: ни loginctl, ни рестарт оболочки не помогли"
 fi

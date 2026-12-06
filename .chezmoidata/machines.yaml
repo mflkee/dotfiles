@@ -50,19 +50,23 @@ machines:
       location_name: ""
     # Микрофон hyprwhspr здесь НЕ пинится: он следует системному default-source,
     # а тот переключает mic-auto-switch (BT-наушники, когда подключены).
-    # Watchdog локскрина ВЫКЛЮЧЕН (был true).
+    # Watchdog локскрина ВКЛЮЧЁН (v3, 2026-12-06).
     #
-    # Обход ставился для старого Noctalia r4541, который не рисовал
-    # lockscreen schema-v2. На v5.2.1 локскрин рисуется нормально, а обход
-    # стал причиной «коричневого экрана»: он считал нормальный лок (10 мин
-    # простоя) заевшим и каждые 30 с перезапускал noctalia-shell, пока
-    # сессия заблокирована. 2026-10-02 12:40-12:42 это закончилось тем, что
-    # niri не смог перезапустить сессию («Failed to open session», os error 38),
-    # экран остался пустым, помог только ребут.
+    # v2 выключался, потому что считал зависанием любой лок старше 120 с и
+    # перезапускал noctalia-shell каждые 30 с, пока сессия заблокирована.
+    # 2026-10-02 это закончилось «Failed to open session» (os error 38) и
+    # пустым экраном.
     #
-    # Если локскрин всё же залипнет — выход без ребута: Ctrl+Alt+Shift+U
-    # (loginctl unlock-session) или Ctrl+Alt+Shift+L (рестарт оболочки).
-    noctalia_lock_watchdog: false
+    # v3 проверяет два источника отдельно: если logind LockHint=yes, а
+    # noctalia msg status НЕ рапортует locked=true (клиент лока умер или
+    # перезапустился после output removal/DPMS), только тогда после 120 с
+    # делает loginctl unlock-session + рестарт оболочки. Нормальный лок
+    # (noctalia locked=true) не трогается.
+    #
+    # Повод включить: 2026-12-06 после screen-off внешний HDMI монитор
+    # отваливался каждые 8 с, niri убил Noctalia по client communication error,
+    # сессия осталась locked с цветным фоном без поля пароля — пришлось ребутить.
+    noctalia_lock_watchdog: true
   archlinux-desktop:
     wm: niri
     desktop: gnome

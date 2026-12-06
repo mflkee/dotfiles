@@ -283,8 +283,8 @@ def main(argv: list[str]) -> int:
     if not dry_run:
         systemctl("daemon-reload")
 
-    # watchdog — это workaround для конкретной машины (старый Noctalia, который
-    # не умеет рисовать локскрин), поэтому он строго opt-in через machines.yaml.
+    # watchdog — страховка от мёртвого lock-клиента (output removal/DPMS),
+    # поэтому он строго opt-in через machines.yaml.
     reconcile_timer(WATCHDOG_TIMER, want_watchdog, dry_run)
     # guard — само-лечение idle-конфига, нужен везде и всегда.
     reconcile_timer(GUARD_TIMER, True, dry_run)

@@ -156,9 +156,10 @@ stub_loginctl 0
 run_watchdog 300
 check "код возврата 0" "$(y_or_n "$RC")" "rc=$RC"
 check "loginctl unlock-session вызван" "$(has "$(calls)" 'unlock-session c1')" "$(calls)"
-check "оболочку НЕ перезапускали" "$(hasnot "$(calls)" systemctl)" "$(calls)"
+check "после unlock оболочку перезапускают (v3)" "$(has "$(calls)" 'restart noctalia-shell.service')" "$(calls)"
 check "state-файл убран" "$([ ! -f "$SD/locked-since" ] && echo 1 || echo 0)"
 check "в лог ушла запись про loginctl" "$(has "$(errs)" loginctl)" "$(errs)"
+check "в лог ушла запись про перезапуск noctalia" "$(has "$(errs)" 'перезапускаю noctalia')" "$(errs)"
 
 echo
 echo "F. loginctl не помог — откат на перезапуск оболочки + пауза перед повтором"
@@ -169,6 +170,17 @@ check "сначала попробован loginctl unlock-session" "$(has "$(ca
 check "затем перезапуск noctalia-shell" "$(has "$(calls)" 'restart noctalia-shell.service')" "$(calls)"
 check "пауза перед повтором (лево=$(pause_left)s)" \
     "$([ "$(pause_left | grep -cE '^(2[5-9]|3[0-5])$')" = 1 ] && echo 1 || echo 0)" "$(pause_left)"
+
+echo
+echo "G. logind locked, noctalia жива но locked=false — это сломанный локскрин (v3)"
+stub_noctalia false
+stub_loginctl 0
+stub_systemctl
+run_watchdog 300
+check "код возврата 0" "$(y_or_n "$RC")" "rc=$RC"
+check "loginctl unlock-session вызван" "$(has "$(calls)" 'unlock-session c1')" "$(calls)"
+check "оболочка перезапущена" "$(has "$(calls)" 'restart noctalia-shell.service')" "$(calls)"
+check "в логе есть 'не в locked-состоянии'" "$(has "$(errs)" 'не в locked-состоянии')" "$(errs)"
 
 echo
 printf 'итого: %d passed, %d failed\n' "$pass" "$fail"
