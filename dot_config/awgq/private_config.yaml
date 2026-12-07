@@ -4,6 +4,7 @@ bypass_domains:
 - fs.utmn.ru
 - fgis.gost.ru
 - modeus.utmn.ru
+- metrolog.mkair-it.ru
 configured: true
 current_profile: default
 mesh_vpn:
