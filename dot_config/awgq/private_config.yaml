@@ -3,6 +3,7 @@ bypass_domains:
 - lms.utmn.ru
 - fs.utmn.ru
 - fgis.gost.ru
+- modeus.utmn.ru
 configured: true
 current_profile: default
 mesh_vpn:
