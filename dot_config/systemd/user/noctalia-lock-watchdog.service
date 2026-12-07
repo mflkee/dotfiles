@@ -10,4 +10,5 @@ Type=oneshot
 # неотрисованным и снять блокировку. Увеличь, если пароль вводишь неспешно.
 Environment=LOCK_WATCHDOG_TIMEOUT=120
 Environment=LOCK_WATCHDOG_MIN_INTERVAL=30
+TimeoutStartSec=60
 ExecStart=%h/.local/bin/noctalia-lock-watchdog

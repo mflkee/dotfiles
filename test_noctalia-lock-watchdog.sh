@@ -55,6 +55,12 @@ echo '{"locked": true}'
 exit 0
 EOF
             ;;
+        slow)
+            cat > "$BIN/noctalia" <<'EOF'
+#!/bin/sh
+exec sleep 10
+EOF
+            ;;
         *)
             cat > "$BIN/noctalia" <<'EOF'
 #!/bin/sh
@@ -181,6 +187,17 @@ check "код возврата 0" "$(y_or_n "$RC")" "rc=$RC"
 check "loginctl unlock-session вызван" "$(has "$(calls)" 'unlock-session c1')" "$(calls)"
 check "оболочка перезапущена" "$(has "$(calls)" 'restart noctalia-shell.service')" "$(calls)"
 check "в логе есть 'не в locked-состоянии'" "$(has "$(errs)" 'не в locked-состоянии')" "$(errs)"
+
+echo
+echo "H. noctalia висит >5с (main loop залип) — считаем неотвечающей (v4)"
+stub_noctalia slow
+stub_loginctl 0
+stub_systemctl
+run_watchdog 300
+check "код возврата 0" "$(y_or_n "$RC")" "rc=$RC"
+check "loginctl unlock-session вызван" "$(has "$(calls)" 'unlock-session c1')" "$(calls)"
+check "оболочка перезапущена" "$(has "$(calls)" 'restart noctalia-shell.service')" "$(calls)"
+check "в логе есть 'не отвечает'" "$(has "$(errs)" 'не отвечает')" "$(errs)"
 
 echo
 printf 'итого: %d passed, %d failed\n' "$pass" "$fail"

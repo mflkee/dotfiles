@@ -66,6 +66,11 @@ machines:
     # Повод включить: 2026-12-06 после screen-off внешний HDMI монитор
     # отваливался каждые 8 с, niri убил Noctalia по client communication error,
     # сессия осталась locked с цветным фоном без поля пароля — пришлось ребутить.
+    #
+    # 2026-12-07: повторный чёрный экран после screen-off. HDMI-A-1 (Samsung)
+    # отваливался каждые 8 с; Noctalia осталась жива+locked, но main loop завис
+    # в рендере (кадры по 100–400 с, IPC не отвечал). v4 watchdog ждёт ответ
+    # status 5 с и лечит; в set-outputs исправлен режим 74.986 -> 60.000 Гц.
     noctalia_lock_watchdog: true
   archlinux-desktop:
     wm: niri

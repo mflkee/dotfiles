@@ -31,6 +31,11 @@
 #   После LOCK_WATCHDOG_TIMEOUT пытаемся loginctl unlock-session, затем
 #   перезапускаем оболочку, чтобы вернуть бар/десктоп.
 #
+# v4 (2026-12-07) — чёрный экран после screen-off, когда Noctalia ЖИВА, locked=true,
+#   но main loop завис в рендере (кадры по 100–400 с, статус-IPC не отвечает).
+#   v3 в таком случае считала лок нормальным и ничего не делала. Теперь все
+#   IPC/DBus-вызовы обёрнуты в timeout: не ответила за 5 с — считаем зависшей.
+#
 # Настройка (в noctalia-lock-watchdog.service):
 #   LOCK_WATCHDOG_TIMEOUT=120     сколько секунд ждать при сломанном локскрине
 #   LOCK_WATCHDOG_MIN_INTERVAL=30  пауза перед повторной попыткой
@@ -53,14 +58,14 @@ session_id() {
         printf '%s\n' "$XDG_SESSION_ID"
         return 0
     fi
-    loginctl list-sessions --no-legend 2>/dev/null |
+    timeout 5 loginctl list-sessions --no-legend 2>/dev/null |
         awk -v u="$USER" '$3 == u { print $1 }' | tail -1
 }
 
 logind_locked() {
     sid="$(session_id || true)"
     [ -n "$sid" ] || return 1
-    [ "$(loginctl show-session "$sid" -p LockHint --value 2>/dev/null)" = "yes" ]
+    [ "$(timeout 5 loginctl show-session "$sid" -p LockHint --value 2>/dev/null)" = "yes" ]
 }
 
 now=$(date +%s)
@@ -68,7 +73,7 @@ now=$(date +%s)
 # Один запрос статуса: alive = команда отработала; locked = сам рапортует лок.
 noctalia_alive=0
 noctalia_out=""
-if noctalia_out="$(noctalia msg status 2>/dev/null)"; then
+if noctalia_out="$(timeout 5 noctalia msg status 2>/dev/null)"; then
     noctalia_alive=1
 fi
 
@@ -115,15 +120,15 @@ fi
 
 # ── Спасение: снять блокировку loginctl и вернуть оболочку ─────────────────
 sid="$(session_id || true)"
-if [ -n "$sid" ] && loginctl unlock-session "$sid" >/dev/null 2>&1; then
+if [ -n "$sid" ] && timeout 15 loginctl unlock-session "$sid" >/dev/null 2>&1; then
     log "$state_desc ${age}s — сессию $sid разблокировал loginctl, перезапускаю noctalia"
-    systemctl --user restart noctalia-shell.service >/dev/null 2>&1 || true
+    timeout 20 systemctl --user restart noctalia-shell.service >/dev/null 2>&1 || true
     rm -f "$STATE_FILE"
     exit 0
 fi
 
 # loginctl не помог (polkit/занятая сессия) — пробуем перезапустить оболочку.
-if systemctl --user restart noctalia-shell.service; then
+if timeout 20 systemctl --user restart noctalia-shell.service; then
     log "$state_desc ${age}s, loginctl не помог — перезапустил noctalia-shell"
 else
     log "не удалось снять блокировку: ни loginctl, ни рестарт оболочки не помогли"
