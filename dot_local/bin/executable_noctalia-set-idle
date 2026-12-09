@@ -30,6 +30,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import pathlib
@@ -47,6 +48,14 @@ META = STATE_DIR / "idle-meta.json"
 
 WATCHDOG_TIMER = "noctalia-lock-watchdog.timer"
 GUARD_TIMER = "noctalia-idle-guard.timer"
+
+# Временный per-machine opt-out: файл-маркер отключает только DPMS/screen-off,
+# оставляя авто-лок. Нужен, пока внешний HDMI-линк отваливается на screen-off
+# (2026-12-09, Samsung LS24A33x). Вернуть screen-off: удалить маркер и запустить
+# `noctalia-set-idle`.
+DISABLE_SCREEN_OFF_MARKER = pathlib.Path(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+) / "noctalia" / "disable-screen-off"
 
 # Целевое idle-поведение. Изменение этих чисел = изменение политики на ВСЕХ
 # машинах сразу (одна точка правды).
@@ -96,6 +105,24 @@ pre_action_fade_seconds = 2.0
 """
 
 
+def desired_idle() -> dict:
+    """Канон idle с учётом per-machine маркера «не гасить экран»."""
+    desired = copy.deepcopy(DESIRED_IDLE)
+    if DISABLE_SCREEN_OFF_MARKER.exists():
+        desired["behavior"]["screen-off"]["enabled"] = False
+    return desired
+
+
+def canonical_block() -> str:
+    block = CANONICAL_BLOCK
+    if DISABLE_SCREEN_OFF_MARKER.exists():
+        header = "    [idle.behavior.screen-off]"
+        before, sep, after = block.partition(header)
+        if sep:
+            block = before + sep + after.replace("enabled = true", "enabled = false", 1)
+    return block
+
+
 def log(msg: str) -> None:
     print(f"{LOG_PREFIX} {msg}", flush=True)
 
@@ -139,6 +166,7 @@ def _subset_match(current: object, desired: object) -> bool:
 
 
 def idle_is_ok(data: dict) -> bool:
+    desired = desired_idle()
     idle = data.get("idle")
     if not isinstance(idle, dict):
         return False
@@ -146,11 +174,11 @@ def idle_is_ok(data: dict) -> bool:
     if not isinstance(behaviors, dict):
         return False
     # Ровно две стадии, ничего лишнего, порядок как задумано.
-    if idle.get("behavior_order") != DESIRED_IDLE["behavior_order"]:
+    if idle.get("behavior_order") != desired["behavior_order"]:
         return False
-    if set(behaviors.keys()) != set(DESIRED_IDLE["behavior"].keys()):
+    if set(behaviors.keys()) != set(desired["behavior"].keys()):
         return False
-    for name, want in DESIRED_IDLE["behavior"].items():
+    for name, want in desired["behavior"].items():
         if not _subset_match(behaviors.get(name, {}), want):
             return False
     return True
@@ -201,7 +229,8 @@ def sync_idle(dry_run: bool) -> None:
     умирают до полного stop/start (баг воспроизведён 2026-10-01).
     """
     if idle_ok_in_text(read_conf()):
-        log("idle-конфиг уже корректен (lock 10m, screen-off 15m) — не трогаю")
+        state = "screen-off disabled" if DISABLE_SCREEN_OFF_MARKER.exists() else "screen-off 15m"
+        log(f"idle-конфиг уже корректен (lock 10m, {state}) — не трогаю")
         return
 
     if dry_run:
@@ -215,8 +244,9 @@ def sync_idle(dry_run: bool) -> None:
     # После остановки Noctalia могла перезаписать файл своей моделью — читаем заново.
     text = read_conf()
     if not idle_ok_in_text(text):
-        CONF.write_text(strip_idle_block(text) + CANONICAL_BLOCK, encoding="utf-8")
-        log(f"записал блок [idle] в {CONF} (lock 600s, screen-off 900s)")
+        CONF.write_text(strip_idle_block(text) + canonical_block(), encoding="utf-8")
+        state = "screen-off disabled" if DISABLE_SCREEN_OFF_MARKER.exists() else "screen-off 900s"
+        log(f"записал блок [idle] в {CONF} (lock 600s, {state})")
 
     if active:
         systemctl("start", "noctalia-shell.service")

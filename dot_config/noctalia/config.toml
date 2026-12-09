@@ -15,10 +15,10 @@ transition_duration = 1200.0
 blurred_desktop = false
 blur_intensity = 0.5
 tint_intensity = 0.15
-# Временный обход: HDMI-A-1 (Samsung) отваливается каждые ~8 с и убивает
-# lock-клиент Noctalia. Локскрин держим только на встроенной eDP-1;
-# внешний монитор на время лока остаётся чёрным. Для входа открыть крышку.
-monitors = [ "eDP-1" ]
+# HDMI-линк Samsung временно нестабилен. Lock-only-eDP-1 оказался хуже:
+# при закрытой крышке eDP-1 выключен и оба экрана чёрные. Локскрин снова на
+# всех выходах; DPMS/screen-off отключён маркером
+# ~/.config/noctalia/disable-screen-off, пока не починим кабель/порт/монитор.
 
 # Noctalia v5: niri раскрашивается статически в dot_config/niri/config.kdl,
 # поэтому генератор niri отключён — иначе он перетирает декларативный конфиг.
