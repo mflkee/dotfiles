@@ -36,6 +36,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 import tomllib
 
 LOG_PREFIX = "[noctalia-idle]"
@@ -279,6 +280,52 @@ def sync_idle(dry_run: bool) -> None:
         log("noctalia-shell перезапущен (idle-notifier пересоздан)")
 
 
+def get_lockscreen_enabled() -> bool | None:
+    p = run(["noctalia", "msg", "config-get", "lockscreen.enabled"])
+    if p.returncode != 0:
+        return None
+    value = p.stdout.strip()
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    return None
+
+
+def reconcile_lockscreen(dry_run: bool) -> None:
+    """Держит встроенный локскрин Noctalia в соответствии с маркером.
+
+    С внешним локером (gtklock) встроенный обязан быть выключен, иначе niri
+    откажется принимать второй ext-session-lock и один из клиентов останется
+    без поверхности. Без маркера — включён, как на остальном флоте.
+    """
+    want = not EXTERNAL_LOCKER_MARKER.exists()
+    current = None
+    for _ in range(10):
+        current = get_lockscreen_enabled()
+        if current is not None:
+            break
+        time.sleep(0.5)
+    if current is None:
+        log("noctalia IPC недоступен — lockscreen.enabled не трогаю (guard повторит)")
+        return
+    if current == want:
+        return
+    if dry_run:
+        log(f"[dry-run] выставил бы lockscreen.enabled={str(want).lower()}")
+        return
+    p = run(
+        ["noctalia", "msg", "config-set", "lockscreen.enabled", "true" if want else "false"]
+    )
+    if p.returncode == 0:
+        log(f"lockscreen.enabled={str(want).lower()} (external locker: {not want})")
+    else:
+        log(
+            "не удалось выставить lockscreen.enabled: "
+            + (p.stderr.strip() or p.stdout.strip() or f"exit {p.returncode}")
+        )
+
+
 def unit_exists(name: str) -> bool:
     return (pathlib.Path.home() / ".config/systemd/user" / name).exists()
 
@@ -351,6 +398,7 @@ def main(argv: list[str]) -> int:
     reconcile_timer(GUARD_TIMER, True, dry_run)
 
     sync_idle(dry_run)
+    reconcile_lockscreen(dry_run)
 
     return 0
 

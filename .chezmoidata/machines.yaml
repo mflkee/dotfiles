@@ -50,7 +50,9 @@ machines:
       location_name: ""
     # Микрофон hyprwhspr здесь НЕ пинится: он следует системному default-source,
     # а тот переключает mic-auto-switch (BT-наушники, когда подключены).
-    # Watchdog локскрина ВКЛЮЧЁН (v3, 2026-12-06).
+    # Watchdog локскрина ВЫКЛЮЧЕН (2026-12-09): лок делает gtklock, а watchdog
+    # Noctalia принимал бы его за «зависший» и снимал через 120 с. История
+    # ниже — почему watchdog вообще появился.
     #
     # v2 выключался, потому что считал зависанием любой лок старше 120 с и
     # перезапускал noctalia-shell каждые 30 с, пока сессия заблокирована.
@@ -71,7 +73,12 @@ machines:
     # отваливался каждые 8 с; Noctalia осталась жива+locked, но main loop завис
     # в рендере (кадры по 100–400 с, IPC не отвечал). v4 watchdog ждёт ответ
     # status 5 с и лечит; в set-outputs исправлен режим 74.986 -> 60.000 Гц.
-    noctalia_lock_watchdog: true
+    # 2026-12-09: сессию лочит отдельный gtklock (swayidle.service); встроенный
+    # локскрин Noctalia выключен, watchdog тоже не нужен (он считал бы лок
+    # gtklock «зависшим Noctalia» и через 120 с снимал его). Маркер
+    # ~/.config/noctalia/use-external-locker создаёт set-noctalia-idle.
+    external_locker: true
+    noctalia_lock_watchdog: false
   archlinux-desktop:
     wm: niri
     desktop: gnome

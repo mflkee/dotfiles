@@ -7,12 +7,14 @@
 [plugins]
 enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq" ]
 
-# Встроенный локскрин Noctalia ВЫКЛЮЧЕН: сессию лочит отдельный gtklock
-# (systemd user unit swayidle.service + keybind gtklock). Это разрывает
-# цепочку «HDMI отвалился -> завис lock-клиент Noctalia -> чёрный экран».
-# Сессия и DE при этом живут в фоне.
+# Встроенный локскрин Noctalia на archlinux-notebook ВЫКЛЮЧЕН: сессию лочит
+# отдельный gtklock (systemd user unit swayidle.service + keybind gtklock).
+# Это разрывает цепочку «HDMI отвалился -> завис lock-клиент Noctalia ->
+# чёрный экран». Сессия и DE при этом живут в фоне.
+# Флаг per-machine и живёт в ~/.local/state/noctalia/settings.toml: его
+# выставляет noctalia-set-idle по маркеру ~/.config/noctalia/use-external-locker
+# (см. machines.yaml -> external_locker).
 [lockscreen]
-enabled = false
 transition = [ "crt" ]
 transition_duration = 1200.0
 blurred_desktop = false

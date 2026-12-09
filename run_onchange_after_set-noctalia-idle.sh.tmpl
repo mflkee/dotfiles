@@ -17,12 +17,25 @@
 set -uo pipefail
 
 {{ $watchdog := false }}
+{{ $external := false }}
 {{ if hasKey .machines .chezmoi.hostname }}
 {{   $m := index .machines .chezmoi.hostname }}
 {{   if hasKey $m "noctalia_lock_watchdog" }}
 {{     $watchdog = $m.noctalia_lock_watchdog }}
 {{   end }}
+{{   if hasKey $m "external_locker" }}
+{{     $external = $m.external_locker }}
+{{   end }}
 {{ end }}
+
+# Маркер внешнего локера (gtklock) — per-machine, но создаётся декларативно,
+# чтобы не потерялся при переустановке. Сам helper читает этот файл.
+mkdir -p "$HOME/.config/noctalia"
+if [ "{{ $external }}" = "true" ]; then
+  touch "$HOME/.config/noctalia/use-external-locker"
+else
+  rm -f "$HOME/.config/noctalia/use-external-locker"
+fi
 
 if command -v noctalia >/dev/null 2>&1 || [ -x /usr/bin/noctalia ]; then
   HELPER="$HOME/.local/bin/noctalia-set-idle"
