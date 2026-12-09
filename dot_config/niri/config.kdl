@@ -454,10 +454,10 @@ binds {
     //       справился — fallback рестартом оболочки.
     //   L — снимает gtklock сигналом SIGUSR1 и перезапускает Noctalia.
     Ctrl+Alt+Shift+U allow-when-locked=true hotkey-overlay-title="Emergency Unlock (gtklock + loginctl)" {
-        spawn-sh "pkill -USR1 -x gtklock 2>/dev/null; loginctl unlock-session 2>/dev/null || systemctl --user restart noctalia-shell.service"
+        spawn-sh "pkill -USR1 -x gtklock 2>/dev/null; sleep 1; pkill -9 -x gtklock 2>/dev/null; loginctl unlock-session 2>/dev/null || systemctl --user restart noctalia-shell.service"
     }
     Ctrl+Alt+Shift+L allow-when-locked=true hotkey-overlay-title="Emergency Unlock (gtklock + restart Noctalia)" {
-        spawn-sh "pkill -USR1 -x gtklock 2>/dev/null; systemctl --user restart noctalia-shell.service"
+        spawn-sh "pkill -USR1 -x gtklock 2>/dev/null; sleep 1; pkill -9 -x gtklock 2>/dev/null; systemctl --user restart noctalia-shell.service"
     }
     // Свайп аккаунтов OpenCode Go (A/B): см. ~/.local/bin/opencode-go-auth.
     Mod+Ctrl+O repeat=false hotkey-overlay-title="Switch OpenCode Go account" {
