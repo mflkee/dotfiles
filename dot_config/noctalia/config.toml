@@ -7,18 +7,17 @@
 [plugins]
 enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq" ]
 
-# Экран блокировки: один фиксированный эффект вместо случайного пула из 12.
-# crt = «старый телевизор гаснет в точку».
+# Встроенный локскрин Noctalia ВЫКЛЮЧЕН: сессию лочит отдельный gtklock
+# (systemd user unit swayidle.service + keybind gtklock). Это разрывает
+# цепочку «HDMI отвалился -> завис lock-клиент Noctalia -> чёрный экран».
+# Сессия и DE при этом живут в фоне.
 [lockscreen]
+enabled = false
 transition = [ "crt" ]
 transition_duration = 1200.0
 blurred_desktop = false
 blur_intensity = 0.5
 tint_intensity = 0.15
-# HDMI-линк Samsung временно нестабилен. Lock-only-eDP-1 оказался хуже:
-# при закрытой крышке eDP-1 выключен и оба экрана чёрные. Локскрин снова на
-# всех выходах; DPMS/screen-off отключён маркером
-# ~/.config/noctalia/disable-screen-off, пока не починим кабель/порт/монитор.
 
 # Noctalia v5: niri раскрашивается статически в dot_config/niri/config.kdl,
 # поэтому генератор niri отключён — иначе он перетирает декларативный конфиг.

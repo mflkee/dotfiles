@@ -57,6 +57,13 @@ DISABLE_SCREEN_OFF_MARKER = pathlib.Path(
     os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
 ) / "noctalia" / "disable-screen-off"
 
+# Отдельный lock-клиент (gtklock/swaylock): Noctalia больше не должна лочить
+# сессию и не должна крутить свой lock-watchdog. Включается маркером; при
+# использовании внешнего локера screen-off тоже выключается.
+EXTERNAL_LOCKER_MARKER = pathlib.Path(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+) / "noctalia" / "use-external-locker"
+
 # Целевое idle-поведение. Изменение этих чисел = изменение политики на ВСЕХ
 # машинах сразу (одна точка правды).
 DESIRED_IDLE = {
@@ -106,16 +113,25 @@ pre_action_fade_seconds = 2.0
 
 
 def desired_idle() -> dict:
-    """Канон idle с учётом per-machine маркера «не гасить экран»."""
+    """Канон idle с учётом per-machine маркеров."""
     desired = copy.deepcopy(DESIRED_IDLE)
-    if DISABLE_SCREEN_OFF_MARKER.exists():
+    external_locker = EXTERNAL_LOCKER_MARKER.exists()
+    if external_locker:
+        desired["behavior"]["lock"]["enabled"] = False
+    if external_locker or DISABLE_SCREEN_OFF_MARKER.exists():
         desired["behavior"]["screen-off"]["enabled"] = False
     return desired
 
 
 def canonical_block() -> str:
     block = CANONICAL_BLOCK
-    if DISABLE_SCREEN_OFF_MARKER.exists():
+    external_locker = EXTERNAL_LOCKER_MARKER.exists()
+    if external_locker:
+        header = "    [idle.behavior.lock]"
+        before, sep, after = block.partition(header)
+        if sep:
+            block = before + sep + after.replace("enabled = true", "enabled = false", 1)
+    if external_locker or DISABLE_SCREEN_OFF_MARKER.exists():
         header = "    [idle.behavior.screen-off]"
         before, sep, after = block.partition(header)
         if sep:
@@ -229,8 +245,13 @@ def sync_idle(dry_run: bool) -> None:
     умирают до полного stop/start (баг воспроизведён 2026-10-01).
     """
     if idle_ok_in_text(read_conf()):
-        state = "screen-off disabled" if DISABLE_SCREEN_OFF_MARKER.exists() else "screen-off 15m"
-        log(f"idle-конфиг уже корректен (lock 10m, {state}) — не трогаю")
+        if EXTERNAL_LOCKER_MARKER.exists():
+            state = "lock/screen-off disabled (external locker)"
+        elif DISABLE_SCREEN_OFF_MARKER.exists():
+            state = "lock 10m, screen-off disabled"
+        else:
+            state = "lock 10m, screen-off 15m"
+        log(f"idle-конфиг уже корректен ({state}) — не трогаю")
         return
 
     if dry_run:
@@ -245,8 +266,13 @@ def sync_idle(dry_run: bool) -> None:
     text = read_conf()
     if not idle_ok_in_text(text):
         CONF.write_text(strip_idle_block(text) + canonical_block(), encoding="utf-8")
-        state = "screen-off disabled" if DISABLE_SCREEN_OFF_MARKER.exists() else "screen-off 900s"
-        log(f"записал блок [idle] в {CONF} (lock 600s, {state})")
+        if EXTERNAL_LOCKER_MARKER.exists():
+            state = "lock/screen-off disabled (external locker)"
+        elif DISABLE_SCREEN_OFF_MARKER.exists():
+            state = "lock 600s, screen-off disabled"
+        else:
+            state = "lock 600s, screen-off 900s"
+        log(f"записал блок [idle] в {CONF} ({state})")
 
     if active:
         systemctl("start", "noctalia-shell.service")
@@ -304,6 +330,11 @@ def main(argv: list[str]) -> int:
 
     meta = load_meta()
     want_watchdog = bool(meta.get("watchdog", False))
+    # С внешним локером Noctalia-lock-watchdog не нужен и опасен: он увидит
+    # logind LockedHint=yes при locked=false у Noctalia и через 120 с разблокирует
+    # сессию, которую держит gtklock/swaylock.
+    if EXTERNAL_LOCKER_MARKER.exists():
+        want_watchdog = False
 
     version = run(["noctalia", "--version"]).stdout.strip()
     if version:
