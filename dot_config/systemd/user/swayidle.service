@@ -6,8 +6,10 @@ After=graphical-session.target
 [Service]
 Type=simple
 # -w: ждать gtklock до разблокировки, чтобы не плодить повторные запуски.
-# Screen-off/DPMS — отдельный swayidle-screenoff.service (без -w): иначе
-# этот процесс блокируется на gtklock и не может досчитать до гашения.
+# Screen-off/DPMS пока НЕ используем: 2026-12-11 отдельный
+# swayidle-screenoff сработал, а лок — нет (HDMI HPD loop), экран остался
+# чёрным. Возвращаем проверенную схему «лок без гашения», пока не починим
+# HDMI-кабель/порт/монитор.
 ExecStart=/usr/bin/swayidle -w timeout 600 'pgrep -x gtklock >/dev/null || gtklock' before-sleep 'pgrep -x gtklock >/dev/null || gtklock'
 Restart=on-failure
 RestartSec=2s

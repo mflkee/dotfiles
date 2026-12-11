@@ -34,7 +34,10 @@ mkdir -p "$HOME/.config/noctalia"
 if [ "{{ $external }}" = "true" ]; then
   touch "$HOME/.config/noctalia/use-external-locker"
   systemctl --user daemon-reload 2>/dev/null || true
-  systemctl --user enable --now swayidle.service swayidle-screenoff.service 2>/dev/null || true
+  # screen-off-юнит был неудачным экспериментом 2026-12-11: второй swayidle
+  # сработал, а лок нет, и HDMI ушёл в HPD-loop. Гашение выключено.
+  systemctl --user disable --now swayidle-screenoff.service 2>/dev/null || true
+  systemctl --user enable --now swayidle.service 2>/dev/null || true
 else
   rm -f "$HOME/.config/noctalia/use-external-locker"
   systemctl --user disable --now swayidle.service swayidle-screenoff.service 2>/dev/null || true
