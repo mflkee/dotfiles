@@ -50,7 +50,7 @@ case "$dir" in
         tgt=$(printf '%s\n' "$wins" | awk -v w="$wid" '$2==w{print prev; exit} {prev=$1}')
         ;;
     down)
-        tgt=$(printf '%s\n' "$wins" | awk -v w="$wid" '$2==w{getline; print $1; exit}')
+        tgt=$(printf '%s\n' "$wins" | awk -v w="$wid" '$2==w{found=1; next} found{print $1; exit}')
         ;;
     *)
         log "FAIL bad dir=$dir"
