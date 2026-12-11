@@ -20,7 +20,11 @@ keymap = [
 	{ on = "L", run = "forward", desc = "Forward" },
 
 	{ on = "<Enter>", run = "plugin smart-enter", desc = "Smart enter" },
-	{ on = "c", run = "plugin compress", desc = "Compress selection (menu)" },
+	# zip под курсором (папка или файл) → <name>.zip рядом. Работает на стабильном yazi.
+	# Плагин yazi-rs/plugins:compress (HEAD) требует nightly: использует `cx.tab`,
+	# которого в 26.9.1 нет → на stable падает "Archive creation requires a local directory".
+	# На nightly вернуть: { on = "c", run = "plugin compress", desc = "Compress selection (menu)" }
+	{ on = "c", run = '''shell -- bash -c 'cd "$(dirname "$1")" && zip -rq "$(basename "$1").zip" "$(basename "$1")"' _ %h''', desc = "Zip hovered dir/file" },
 	{ on = "<S-Enter>", run = "open --interactive", desc = "Open interactive" },
 
 	# Archive creation (extraction on <Enter> via smart-enter / openers)
