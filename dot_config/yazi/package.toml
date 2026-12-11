@@ -43,6 +43,11 @@ use = "WhoSowSee/whoosh"
 rev = "43f3202"
 hash = "da14dfe482886e756150ae4f5c2bb23"
 
+[[plugin.deps]]
+use = "yazi-rs/plugins:compress"
+rev = "bebf713"
+hash = "e360c7d4f40ecd5d4926dd8f5bca4774"
+
 [[flavor.deps]]
 use = "yazi-rs/flavors:catppuccin-mocha"
 rev = "0670801"
