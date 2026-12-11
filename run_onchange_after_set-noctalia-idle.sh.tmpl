@@ -33,8 +33,11 @@ set -uo pipefail
 mkdir -p "$HOME/.config/noctalia"
 if [ "{{ $external }}" = "true" ]; then
   touch "$HOME/.config/noctalia/use-external-locker"
+  systemctl --user daemon-reload 2>/dev/null || true
+  systemctl --user enable --now swayidle.service swayidle-screenoff.service 2>/dev/null || true
 else
   rm -f "$HOME/.config/noctalia/use-external-locker"
+  systemctl --user disable --now swayidle.service swayidle-screenoff.service 2>/dev/null || true
 fi
 
 if command -v noctalia >/dev/null 2>&1 || [ -x /usr/bin/noctalia ]; then

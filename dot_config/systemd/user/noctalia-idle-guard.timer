@@ -1,5 +1,5 @@
 [Unit]
-Description=Re-apply Noctalia idle config (lock 10m, screen-off 15m)
+Description=Re-apply Noctalia idle config (lock 10m; screen-off via swayidle)
 
 [Timer]
 OnBootSec=2min

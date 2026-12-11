@@ -6,7 +6,8 @@ After=graphical-session.target
 [Service]
 Type=simple
 # -w: ждать gtklock до разблокировки, чтобы не плодить повторные запуски.
-# screen-off/DPMS пока не трогаем: HDMI-A-1 нестабилен (2026-12-09).
+# Screen-off/DPMS — отдельный swayidle-screenoff.service (без -w): иначе
+# этот процесс блокируется на gtklock и не может досчитать до гашения.
 ExecStart=/usr/bin/swayidle -w timeout 600 'pgrep -x gtklock >/dev/null || gtklock' before-sleep 'pgrep -x gtklock >/dev/null || gtklock'
 Restart=on-failure
 RestartSec=2s
