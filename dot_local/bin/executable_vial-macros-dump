@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+# vial-macros-dump — читает макросы с Vial-клавиатуры (raw HID, usage page
+# 0xFF60/0x61) и печатает Markdown-таблицу: номер макроса, действия, где
+# привязан (слой/ряд/колонка по dynamic keymap).
+#
+# Зачем: держать заметку с хоткеями в Obsidian в актуальном состоянии.
+# Клавиатура должна быть подключена; Vial GUI лучше закрыть (иначе два
+# клиента дёргают один raw-HID и ответы могут перепутаться).
+#
+# Использование:
+#   vial-macros-dump                 # таблица в stdout
+#   vial-macros-dump --update-note   # заменить блок между маркерами в заметке
+#   vial-macros-dump --note PATH     # другая заметка
+#
+# Блок в заметке:
+#   <!-- BEGIN:VIAL-MACROS -->
+#   ...сюда пишется таблица...
+#   <!-- END:VIAL-MACROS -->
+#
+# Протокол: VIA/Vial. Макросы — NUL-separated строки; при vial_protocol >= 2
+# используется формат v2 (0x01 + код действия). Текст в макросе — литеральные
+# символы, которые QMK «печатает» позиционными сканкодами (на RU-раскладке ОС
+# превратит их в кириллицу — это важно для макросов, печатающих команды tmux).
+
+import argparse
+import ctypes
+import json
+import lzma
+import os
+import struct
+import sys
+import time
+from datetime import datetime
+
+DEFAULT_NOTE = os.path.expanduser("~/obs_main/🧰 cheatsheets/hotkeys.md")
+BEGIN = "<!-- BEGIN:VIAL-MACROS -->"
+END = "<!-- END:VIAL-MACROS -->"
+
+CMD_GET_PROTOCOL = 0x01
+CMD_MACRO_COUNT = 0x0C
+CMD_MACRO_SIZE = 0x0D
+CMD_MACRO_GET = 0x0E
+CMD_LAYER_COUNT = 0x11
+CMD_KEYMAP_GET = 0x12
+CMD_VIAL = 0xFE
+VIAL_GET_ID = 0x00
+VIAL_GET_SIZE = 0x01
+VIAL_GET_DEF = 0x02
+CHUNK = 28
+
+SS_QMK_PREFIX = 1
+TAP, DOWN, UP, DELAY = 1, 2, 3, 4
+EXT_TAP, EXT_DOWN, EXT_UP = 5, 6, 7
+
+BASIC = {
+    0x04: "A", 0x05: "B", 0x06: "C", 0x07: "D", 0x08: "E", 0x09: "F",
+    0x0A: "G", 0x0B: "H", 0x0C: "I", 0x0D: "J", 0x0E: "K", 0x0F: "L",
+    0x10: "M", 0x11: "N", 0x12: "O", 0x13: "P", 0x14: "Q", 0x15: "R",
+    0x16: "S", 0x17: "T", 0x18: "U", 0x19: "V", 0x1A: "W", 0x1B: "X",
+    0x1C: "Y", 0x1D: "Z",
+    0x1E: "1", 0x1F: "2", 0x20: "3", 0x21: "4", 0x22: "5", 0x23: "6",
+    0x24: "7", 0x25: "8", 0x26: "9", 0x27: "0",
+    0x28: "Enter", 0x29: "Esc", 0x2A: "Backspace", 0x2B: "Tab",
+    0x2C: "Space", 0x2D: "-", 0x2E: "=", 0x2F: "[", 0x30: "]", 0x31: "\\",
+    0x32: "#", 0x33: ";", 0x34: "'", 0x35: "`", 0x36: ",", 0x37: ".",
+    0x38: "/", 0x39: "CapsLock",
+    0x3A: "F1", 0x3B: "F2", 0x3C: "F3", 0x3D: "F4", 0x3E: "F5",
+    0x3F: "F6", 0x40: "F7", 0x41: "F8", 0x42: "F9", 0x43: "F10",
+    0x44: "F11", 0x45: "F12",
+    0x46: "PrintScreen", 0x47: "ScrollLock", 0x48: "Pause",
+    0x49: "Insert", 0x4A: "Home", 0x4B: "PageUp", 0x4C: "Delete",
+    0x4D: "End", 0x4E: "PageDown", 0x4F: "Right", 0x50: "Left",
+    0x51: "Down", 0x52: "Up", 0x53: "NumLock",
+    0x54: "KP/", 0x55: "KP*", 0x56: "KP-", 0x57: "KP+", 0x58: "KPEnter",
+    0x59: "KP1", 0x5A: "KP2", 0x5B: "KP3", 0x5C: "KP4", 0x5D: "KP5",
+    0x5E: "KP6", 0x5F: "KP7", 0x60: "KP8", 0x61: "KP9", 0x62: "KP0",
+    0x63: "KP.", 0x64: "NonUS\\", 0x65: "Application", 0x66: "Power",
+    0x67: "KP=",
+}
+MODS = {0xE0: "LCtrl", 0xE1: "LShift", 0xE2: "LAlt", 0xE3: "LGui",
+        0xE4: "RCtrl", 0xE5: "RShift", 0xE6: "RAlt", 0xE7: "RGui"}
+
+
+class HidError(RuntimeError):
+    pass
+
+
+class VialHid:
+    def __init__(self):
+        self.lib = ctypes.CDLL("libhidapi-hidraw.so.0")
+
+        class DevInfo(ctypes.Structure):
+            pass
+
+        DevInfo._fields_ = [
+            ("path", ctypes.c_char_p),
+            ("vendor_id", ctypes.c_ushort),
+            ("product_id", ctypes.c_ushort),
+            ("serial_number", ctypes.c_wchar_p),
+            ("release_number", ctypes.c_ushort),
+            ("manufacturer_string", ctypes.c_wchar_p),
+            ("product_string", ctypes.c_wchar_p),
+            ("usage_page", ctypes.c_ushort),
+            ("usage", ctypes.c_ushort),
+            ("interface_number", ctypes.c_int),
+            ("next", ctypes.POINTER(DevInfo)),
+        ]
+        self.DevInfo = DevInfo
+        lib = self.lib
+        lib.hid_enumerate.restype = ctypes.POINTER(DevInfo)
+        lib.hid_enumerate.argtypes = [ctypes.c_ushort, ctypes.c_ushort]
+        lib.hid_open_path.restype = ctypes.c_void_p
+        lib.hid_open_path.argtypes = [ctypes.c_char_p]
+        lib.hid_write.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
+        lib.hid_read_timeout.argtypes = [ctypes.c_void_p, ctypes.c_char_p,
+                                         ctypes.c_size_t, ctypes.c_int]
+        lib.hid_read_timeout.restype = ctypes.c_int
+        lib.hid_close.argtypes = [ctypes.c_void_p]
+        lib.hid_error.argtypes = [ctypes.c_void_p]
+        lib.hid_error.restype = ctypes.c_wchar_p
+
+        self.path = None
+        self.name = "?"
+        self.vid = self.pid = 0
+        cur = lib.hid_enumerate(0, 0)
+        node = cur
+        while node:
+            d = node.contents
+            if d.usage_page == 0xFF60 and d.usage == 0x61:
+                self.path = d.path
+                self.name = d.product_string or "Vial keyboard"
+                self.vid, self.pid = d.vendor_id, d.product_id
+                break
+            node = d.next
+        if cur:
+            lib.hid_free_enumeration(cur)
+        if not self.path:
+            raise HidError("не найдена Vial-клавиатура (raw HID usage 0xFF60/0x61)")
+
+        self.h = lib.hid_open_path(self.path)
+        if not self.h:
+            raise HidError("не удалось открыть %s: %s" % (
+                self.path.decode(), lib.hid_error(None)))
+        self.buf = ctypes.create_string_buffer(64)
+
+    def close(self):
+        if getattr(self, "h", None):
+            self.lib.hid_close(self.h)
+            self.h = None
+
+    def _drain(self):
+        while self.lib.hid_read_timeout(self.h, self.buf, 64, 0) > 0:
+            pass
+
+    def send(self, payload, timeout=1000, retries=5):
+        pkt = bytes(payload) + b"\x00" * (32 - len(payload))
+        for attempt in range(retries):
+            self._drain()
+            if self.lib.hid_write(self.h, b"\x00" + pkt, 33) == 33:
+                n = self.lib.hid_read_timeout(self.h, self.buf, 64, timeout)
+                if n > 0:
+                    return self.buf.raw[:n]
+            time.sleep(0.05)
+        raise HidError("нет ответа на команду %s" % bytes(payload[:2]).hex())
+
+    # --- VIA ---
+    def protocol_version(self):
+        r = self.send([CMD_GET_PROTOCOL])
+        return struct.unpack(">H", r[1:3])[0]
+
+    def macro_count(self):
+        return self.send([CMD_MACRO_COUNT])[1]
+
+    def macro_size(self):
+        return struct.unpack(">H", self.send([CMD_MACRO_SIZE])[1:3])[0]
+
+    def macro_buffer(self):
+        count = self.macro_count()
+        size = self.macro_size()
+        buf = bytearray()
+        while len(buf) < size:
+            off = len(buf)
+            r = self.send([CMD_MACRO_GET, (off >> 8) & 0xFF, off & 0xFF, CHUNK])
+            sz = r[3]
+            buf += r[4:4 + sz]
+            if sz == 0 or buf.count(b"\x00") > count:
+                break
+        return count, size, bytes(buf)
+
+    def layer_count(self):
+        return self.send([CMD_LAYER_COUNT])[1]
+
+    def keymap_buffer(self, size):
+        buf = bytearray()
+        while len(buf) < size:
+            off = len(buf)
+            sz = min(CHUNK, size - off)
+            r = self.send([CMD_KEYMAP_GET, (off >> 8) & 0xFF, off & 0xFF, sz])
+            got = r[3]
+            buf += r[4:4 + got]
+            if got == 0:
+                break
+        return bytes(buf)
+
+    # --- Vial ---
+    def definition(self):
+        r = self.send([CMD_VIAL, VIAL_GET_ID])
+        vial_protocol = struct.unpack("<I", r[0:4])[0]
+        size = struct.unpack("<I", self.send([CMD_VIAL, VIAL_GET_SIZE])[0:4])[0]
+        payload = b""
+        block = 0
+        while len(payload) < size:
+            r = self.send([CMD_VIAL, VIAL_GET_DEF, block & 0xFF,
+                           (block >> 8) & 0xFF, (block >> 16) & 0xFF,
+                           (block >> 24) & 0xFF])
+            payload += r[:32]
+            block += 1
+        payload = payload[:size]
+        try:
+            data = json.loads(lzma.decompress(payload).decode("utf-8"))
+        except Exception:
+            data = {}
+        return vial_protocol, data
+
+
+def kc_name(kc, custom):
+    if kc in MODS:
+        return MODS[kc]
+    if kc in BASIC:
+        return BASIC[kc]
+    if 0x7700 <= kc <= 0x777F:
+        return "M%d" % (kc - 0x7700)
+    if 0x7E00 <= kc <= 0x7E7F and custom:
+        idx = kc - 0x7E00
+        if idx < len(custom):
+            return custom[idx].get("name") or ("QK_KB_%d" % idx)
+        return "QK_KB_%d" % idx
+    return "KC_%04X" % kc
+
+
+def decode_macro(data, protocol, custom):
+    actions = []
+    text = bytearray()
+    i = 0
+
+    def flush_text():
+        nonlocal text
+        if text:
+            s = text.decode("utf-8", "replace")
+            actions.append("«%s»" % s)
+            text = bytearray()
+
+    while i < len(data):
+        b = data[i]
+        if b == SS_QMK_PREFIX and i + 1 < len(data):
+            act = data[i + 1]
+            if act in (TAP, DOWN, UP, EXT_TAP, EXT_DOWN, EXT_UP):
+                if act in (TAP, DOWN, UP):
+                    if i + 2 >= len(data):
+                        break
+                    kc = data[i + 2]
+                    length = 3
+                else:
+                    if i + 3 >= len(data):
+                        break
+                    kc = data[i + 2] | (data[i + 3] << 8)
+                    if kc > 0xFF00:
+                        kc = (kc & 0xFF) << 8
+                    length = 4
+                flush_text()
+                kind = {TAP: "tap", EXT_TAP: "tap",
+                        DOWN: "hold", EXT_DOWN: "hold",
+                        UP: "release", EXT_UP: "release"}[act]
+                actions.append("%s %s" % (kind, kc_name(kc, custom)))
+                i += length
+            elif act == DELAY:
+                if i + 3 >= len(data):
+                    break
+                flush_text()
+                delay = (data[i + 2] - 1) + (data[i + 3] - 1) * 255
+                actions.append("delay %dms" % delay)
+                i += 4
+            else:
+                i += 2
+        else:
+            text.append(b)
+            i += 1
+    flush_text()
+
+    # Склеиваем «hold LCtrl / tap A / release LCtrl» в «LCtrl+A».
+    out = []
+    j = 0
+    while j < len(actions):
+        if (j + 2 < len(actions)
+                and actions[j].startswith("hold ")
+                and actions[j + 1].startswith("tap ")
+                and actions[j + 2].startswith("release ")
+                and actions[j][5:] == actions[j + 2][8:]
+                and actions[j][5:] in MODS.values()):
+            out.append("%s+%s" % (actions[j][5:], actions[j + 1][4:]))
+            j += 3
+        else:
+            out.append(actions[j])
+            j += 1
+    return out
+
+
+def macro_bindings(layers, rows, cols, keymap):
+    places = {}
+    for layer in range(layers):
+        for row in range(rows):
+            for col in range(cols):
+                off = layer * rows * cols * 2 + (row * cols + col) * 2
+                if off + 2 > len(keymap):
+                    continue
+                kc = struct.unpack(">H", keymap[off:off + 2])[0]
+                if 0x7700 <= kc <= 0x777F:
+                    places.setdefault(kc - 0x7700, []).append(
+                        "L%d r%dc%d" % (layer, row, col))
+    return places
+
+
+def build_table(hid):
+    proto = hid.protocol_version()
+    count, size, buf = hid.macro_buffer()
+    vial_proto, definition = hid.definition()
+    custom = definition.get("customKeycodes") or []
+
+    macros = buf.split(b"\x00")
+    if len(macros) < count:
+        macros += [b""] * (count - len(macros))
+    macros = macros[:count]
+
+    rows = (definition.get("matrix") or {}).get("rows", 0)
+    cols = (definition.get("matrix") or {}).get("cols", 0)
+    bindings = {}
+    if rows and cols:
+        try:
+            layers = hid.layer_count()
+            keymap = hid.keymap_buffer(layers * rows * cols * 2)
+            bindings = macro_bindings(layers, rows, cols, keymap)
+        except HidError:
+            bindings = {}
+
+    used = sum(len(m) + 1 for m in macros if m)
+    lines = []
+    lines.append("<!-- Сгенерировано: %s -->" % datetime.now().strftime("%Y-%m-%d %H:%M"))
+    lines.append("")
+    lines.append("**Клавиатура:** %s (`%04X:%04X`), Vial protocol %d, "
+                 "макросов %d, буфер %d Б, занято %d Б."
+                 % (hid.name, hid.vid, hid.pid, vial_proto, count, size, used))
+    lines.append("")
+    lines.append("| # | Действия | Привязан к |")
+    lines.append("|---|---|---|")
+    for idx, m in enumerate(macros):
+        actions = decode_macro(m, proto, custom)
+        if not m and not actions:
+            continue
+        where = ", ".join(bindings.get(idx, [])) or "—"
+        action_text = " → ".join(actions) if actions else "—"
+        action_text = action_text.replace("|", "\\|")
+        lines.append("| M%d | %s | %s |" % (idx, action_text, where))
+    lines.append("")
+    lines.append("Пустых слотов: %d из %d." % (
+        count - sum(1 for m in macros if m), count))
+    return "\n".join(lines)
+
+
+def update_note(path, block):
+    with open(path, "r", encoding="utf-8") as f:
+        content = f.read()
+    if BEGIN not in content or END not in content:
+        raise SystemExit("в заметке нет маркеров %s / %s" % (BEGIN, END))
+    head, rest = content.split(BEGIN, 1)
+    _, tail = rest.split(END, 1)
+    new = head + BEGIN + "\n" + block.strip() + "\n" + END + tail
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(new)
+    os.replace(tmp, path)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--update-note", action="store_true",
+                    help="записать таблицу в блок между маркерами в заметке")
+    ap.add_argument("--note", default=DEFAULT_NOTE,
+                    help="путь к заметке Obsidian (по умолчанию %(default)s)")
+    args = ap.parse_args()
+
+    hid = VialHid()
+    try:
+        table = build_table(hid)
+    finally:
+        hid.close()
+
+    if args.update_note:
+        update_note(os.path.expanduser(args.note), table)
+        print("обновлено: %s" % os.path.expanduser(args.note), file=sys.stderr)
+    else:
+        print(table)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except HidError as e:
+        print("vial-macros-dump: %s" % e, file=sys.stderr)
+        sys.exit(1)
