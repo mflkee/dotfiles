@@ -358,7 +358,7 @@ def build_table(hid):
             continue
         where = ", ".join(bindings.get(idx, [])) or "—"
         action_text = " → ".join(actions) if actions else "—"
-        action_text = action_text.replace("|", "\\|")
+        action_text = action_text.replace("|", "\\|").replace("`", "\\`")
         lines.append("| M%d | %s | %s |" % (idx, action_text, where))
     lines.append("")
     lines.append("Пустых слотов: %d из %d." % (
