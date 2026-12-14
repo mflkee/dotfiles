@@ -1,15 +1,17 @@
-/* gtklock — Vesper */
+/* gtklock — цвета берутся из noctalia.css (шаблон Noctalia), фон запинен. */
+@import url("noctalia.css");
+
 window {
     background-image: url("/home/mflkee/Pictures/Wallpapers/vesper-lock.png");
     background-size: cover;
     background-position: center;
-    background-color: #0c0c0c;
-    color: #ffffff;
+    background-color: @gtklock_bg;
+    color: @gtklock_fg;
     font-family: "FiraCode Nerd Font Mono";
 }
 
 window #clock-label {
-    color: #ffc799;
+    color: @gtklock_accent;
     font-size: 34pt;
     font-weight: 700;
 }
@@ -19,7 +21,7 @@ window.focused:not(.hidden) #clock-label {
 }
 
 window #date-label {
-    color: #a0a0a0;
+    color: @gtklock_muted;
     font-size: 12pt;
 }
 
@@ -32,34 +34,34 @@ window.focused:not(.hidden) #date-label {
 }
 
 #body-grid {
-    background-color: rgba(12, 12, 12, 0.84);
-    border: 1px solid rgba(255, 199, 153, 0.22);
+    background-color: @gtklock_panel_bg;
+    border: 1px solid @gtklock_panel_border;
     border-radius: 14px;
     padding: 18px 20px;
 }
 
 #input-label {
-    color: #a0a0a0;
+    color: @gtklock_muted;
     font-size: 11pt;
 }
 
 entry {
-    background-color: #0c0c0c;
-    color: #ffffff;
-    caret-color: #ffc799;
-    border: 1px solid #505050;
+    background-color: @gtklock_bg;
+    color: @gtklock_fg;
+    caret-color: @gtklock_accent;
+    border: 1px solid @gtklock_outline;
     border-radius: 8px;
     padding: 8px 12px;
 }
 
 entry:focus {
-    border-color: #ffc799;
+    border-color: @gtklock_accent;
     box-shadow: none;
 }
 
 button {
-    background-color: #ffc799;
-    color: #0c0c0c;
+    background-color: @gtklock_accent;
+    color: @gtklock_accent_fg;
     border: none;
     border-radius: 8px;
     padding: 6px 18px;
@@ -67,13 +69,13 @@ button {
 }
 
 button:hover {
-    background-color: #99ffe4;
+    background-color: @gtklock_secondary;
 }
 
 #error-label {
-    color: #ff8080;
+    color: @gtklock_error;
 }
 
 #warning-label {
-    color: #fbadff;
+    color: @gtklock_tertiary;
 }

@@ -10,15 +10,6 @@
     source = "community"
     wallpaper_scheme = "m3-content"
 
-        [theme.templates]
-        community_ids = [ "antigravity", "opencode", "pi-agent", "feishin", "pear-desktop", "spicetify", "tauon", "ytm-player", "pywalfox", "pywalfox-beta4", "qutebrowser", "zen-browser", "discord", "nchat", "senpai", "telegram", "driftwm", "blender", "darktable", "gimp", "inkscape", "libreoffice", "micro", "obsidian", "vscode", "zed", "heroiclauncher", "prismlauncher", "steam", "fuzzel", "rofi", "velo", "vicinae", "walker", "fastfetch", "obs", "siyuan", "zathura", "zellij", "hyprtoolkit", "papirus-icons", "snappy-switcher", "bat", "lazygit", "rio", "yazi", "neovim" ]
-
-            [theme.templates.user]
-
-                [theme.templates.user.noctwhspr_mic_osd]
-                input_path = "/home/mflkee/.config/noctalia/templates/noctwhspr-mic-osd.css"
-                output_path = "/home/mflkee/.config/hyprwhspr/theme/mic-osd.css"
-
     [plugins]
     enabled = [ "noctalia/bongocat", "mflkee/awgq", "goodroot/noctwhspr", "mflkee/opencode-go-usage" ]
 

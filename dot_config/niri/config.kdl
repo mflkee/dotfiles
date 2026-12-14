@@ -3,6 +3,11 @@
 // Check the wiki for a full description of the configuration:
 // https://yalter.github.io/niri/Configuration:-Introduction
 
+// Цвета focus-ring/border/tab-indicator/insert-hint и recent-windows
+// генерирует Noctalia built-in шаблоном niri в ~/.config/niri/noctalia.kdl.
+// optional: на новой машине файла ещё нет до первого применения шаблонов.
+include optional=true "noctalia.kdl"
+
 // Единый курсор Bibata-Modern-Classic (чёрный) для niri и дочерних приложений.
 cursor {
     xcursor-theme "Bibata-Modern-Classic"
@@ -149,14 +154,7 @@ layout {
         // - RGB hex: "#rgb", "#rgba", "#rrggbb", "#rrggbbaa"
         // - CSS-like notation: "rgb(255, 127, 0)", rgba(), hsl() and a few others.
 
-        // Color of the ring on the active monitor.
-        active-color "#ffc799"
-
-        // Color of the ring on inactive monitors.
-        //
-        // The focus ring only draws around the active window, so the only place
-        // where you can see its inactive-color is on other monitors.
-        inactive-color "#1c1c1c"
+        // Цвета focus-ring — из noctalia.kdl (шаблон niri Noctalia).
 
         // You can also use gradients. They take precedence over solid colors.
         // Gradients are rendered the same as CSS linear-gradient(angle, from, to).
@@ -181,11 +179,7 @@ layout {
         on
 
         width 2
-        active-color "#ffc799"
-        inactive-color "#1c1c1c"
-
-        // Color of the border around windows that request your attention.
-        urgent-color "#ff8080"
+        // Цвета border — из noctalia.kdl (шаблон niri Noctalia).
 
         // Gradients can use a few different interpolation color spaces.
         // For example, this is a pastel rainbow gradient via in="oklch longer hue".
@@ -195,16 +189,7 @@ layout {
         // inactive-gradient from="#505050" to="#808080" angle=45 relative-to="workspace-view"
     }
 
-    // Vesper: подсветка вкладок и вставки в тон рамкам.
-    tab-indicator {
-        active-color "#ffc799"
-        inactive-color "#1c1c1c"
-        urgent-color "#ff8080"
-    }
-
-    insert-hint {
-        color "#ffc79980"
-    }
+    // Подсветка вкладок и insert-hint задаются в noctalia.kdl (шаблон niri).
 
     // You can enable drop shadows for windows.
     shadow {
@@ -272,8 +257,9 @@ spawn-sh-at-startup "sh $HOME/.config/niri/set-outputs.sh"
 // Noctalia включает свой встроенный агент, иначе поднимается polkit-gnome.
 spawn-sh-at-startup "sh $HOME/.local/bin/polkit-agent-ensure"
 
-// Keep GTK and libadwaita apps on the dark variant in non-GNOME sessions.
-spawn-sh-at-startup "gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'; gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'; gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'; gsettings set org.gnome.desktop.interface cursor-theme 'Bibata-Modern-Classic'; gsettings set org.gnome.desktop.interface cursor-size 24; gsettings set org.gnome.desktop.interface font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface monospace-font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface document-font-name 'FiraCode Nerd Font Mono 11'"
+// Cursor/fonts — статичные настройки сессии. color-scheme/gtk-theme/icon-theme
+// больше не пиним: ими управляют Noctalia (sync_color_scheme + шаблоны GTK/Papirus).
+spawn-sh-at-startup "gsettings set org.gnome.desktop.interface cursor-theme 'Bibata-Modern-Classic'; gsettings set org.gnome.desktop.interface cursor-size 24; gsettings set org.gnome.desktop.interface font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface monospace-font-name 'FiraCode Nerd Font Mono 11'; gsettings set org.gnome.desktop.interface document-font-name 'FiraCode Nerd Font Mono 11'"
 
 // Раскладка для X11/XWayland-приложений.
 // XWayland-satellite (X-сервер, через который идут X11-приложения) поднимается со своей
@@ -283,7 +269,7 @@ spawn-sh-at-startup "gsettings set org.gnome.desktop.interface color-scheme 'pre
 spawn-sh-at-startup "for i in $(seq 1 60); do DISPLAY=${DISPLAY:-:0} setxkbmap -layout us,ru -option grp:win_space_toggle 2>/dev/null && exit 0; sleep 0.5; done"
 
 // Idle/локскрин — целиком на Noctalia (встроенный session-lock, виджеты с часами).
-// Авто-лок и поведение по простою настраиваются в ~/.config/noctalia/settings.json:
+// Авто-лок и поведение по простою настраиваются в ~/.config/noctalia/settings.toml:
 //   idle.enabled = true, idle.lockTimeout = 600 (10 минут).
 // swayidle/swaylock больше не используются.
 
@@ -777,11 +763,4 @@ binds {
     // Powers off the monitors. To turn them back on, do any input like
     // moving the mouse or pressing any other key.
     Mod+Shift+P { power-off-monitors; }
-}
-
-recent-windows {
-    highlight {
-        active-color "#ffc799"
-        urgent-color "#ff8080"
-    }
 }

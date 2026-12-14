@@ -6,7 +6,7 @@
 # здесь — на каждой машине.
 #
 # run_onchange: hash сбросит кэш при правке списка ниже.
-# hash-files: {{ list "dot_config/niri/config.kdl" "dot_config/noctalia/settings.json.tmpl" | join "\n" | sha256sum }}
+# hash-files: {{ list "dot_config/niri/config.kdl" "dot_config/noctalia/templates.toml" | join "\n" | sha256sum }}
 
 set -uo pipefail
 

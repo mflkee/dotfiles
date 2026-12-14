@@ -1,26 +1,49 @@
-# Единый источник включённых built-in шаблонов Noctalia.
-# niri сюда не входит: его цвета заданы статически в dot_config/niri/config.kdl,
-# иначе Noctalia-генератор перетирает декларативный конфиг.
+# Единый источник включённых шаблонов Noctalia v5 (chezmoi).
+# Здесь только декларативные built-in/community/user шаблоны.
+# Пользовательские шаблоны тоже держим тут, а не в state settings.toml,
+# чтобы theme-profile.toml не дублировал список шаблонов.
 [theme.templates]
 enable_builtin_templates = true
+enable_community_templates = true
 builtin_ids = [
     "alacritty",
     "btop",
     "cava",
-    "emacs",
     "foot",
+    "ghostty",
     "gtk3",
     "gtk4",
-    "ghostty",
     "helix",
-    "hyprland",
     "kcolorscheme",
-    "kitty",
-    "labwc",
-    "mango",
-    "qt",
-    "scroll",
-    "starship",
-    "sway",
-    "wezterm"
+    "niri",
+    "qt"
 ]
+community_ids = [
+    "bat",
+    "fuzzel",
+    "gimp",
+    "lazygit",
+    "libreoffice",
+    "neovim",
+    "obsidian",
+    "opencode",
+    "papirus-icons",
+    "steam",
+    "telegram",
+    "thunderbird",
+    "yazi",
+    "zathura",
+    "zen-browser"
+]
+
+# hyprwhspr mic-OSD (свой шаблон, цвета из Noctalia).
+[theme.templates.user.noctwhspr_mic_osd]
+input_path = "$XDG_CONFIG_HOME/noctalia/templates/noctwhspr-mic-osd.css"
+output_path = "$XDG_CONFIG_HOME/hyprwhspr/theme/mic-osd.css"
+
+# gtklock (внешний локскрин на ноутбуке): только @define-color-токены.
+# Сам style.css лежит в dotfiles и импортирует этот файл; так при смене темы
+# цвета лока следуют палитре, а wallpaper остаётся статичным.
+[theme.templates.user.gtklock]
+input_path = "$XDG_CONFIG_HOME/noctalia/templates/gtklock.css"
+output_path = "$XDG_CONFIG_HOME/gtklock/noctalia.css"

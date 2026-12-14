@@ -18,8 +18,8 @@ dot_config/mimeapps.list
 
 # Noctalia v5 manages these via theme templates + apply.sh
 dot_config/noctalia/plugins/
-dot_config/noctalia/colors.json
 dot_config/niri/noctalia.kdl
+dot_config/gtklock/noctalia.css
 dot_config/alacritty/themes/
 dot_config/btop/themes/
 dot_config/cava/themes/

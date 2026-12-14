@@ -92,6 +92,7 @@ print("Theme profile applied successfully")
 PYEOF
 
 if pgrep -f noctalia >/dev/null 2>&1; then
-    noctalia msg reload >/dev/null 2>&1 || true
-    echo "Noctalia reloaded"
+    noctalia msg config-reload >/dev/null 2>&1 || true
+    noctalia msg templates-apply >/dev/null 2>&1 || true
+    echo "Noctalia config reloaded and templates applied"
 fi
