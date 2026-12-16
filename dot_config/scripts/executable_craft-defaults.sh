@@ -44,7 +44,8 @@ DESKTOPS=(
 )
 
 # ─── что ставим по умолчанию (mime|desktop-id) ────────────────────────────────
-# Craft забирает ТОЛЬКО свои рабочие форматы: проекты (x-photocraft, x-filmcraft,
+# Craft забирает ТОЛЬКО свои рабочие форматы (офисные документы/таблицы/презентации
+# переведены на LibreOffice — см. OFFICE_LIBREOFFICE): проекты (x-photocraft, x-filmcraft,
 # x-soundcraft-session, …), PSD/Krita/OpenRaster, RAW и HEIC, svg/ai/eps,
 # docx/odt/rtf/tex, pptx, xlsx/csv, dxf/dwg, 3D-модели, fla/xfl.
 # Просмотр обычных файлов отдан простым просмотрщикам (см. SIMPLE ниже):
@@ -62,9 +63,6 @@ DEFAULTS=(
   'application/acad|ai.storyteller.cadcraft.desktop'
   # DeckCraft
   'application/x-deckcraft|ai.storyteller.deckcraft.desktop'
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation|ai.storyteller.deckcraft.desktop'
-  'application/vnd.openxmlformats-officedocument.presentationml.template|ai.storyteller.deckcraft.desktop'
-  'application/vnd.openxmlformats-officedocument.presentationml.slideshow|ai.storyteller.deckcraft.desktop'
   # DesignCraft
   'application/x-designcraft|ai.storyteller.designcraft.desktop'
   'application/vnd.adobe.indesign-idml-package|ai.storyteller.designcraft.desktop'
@@ -75,12 +73,6 @@ DEFAULTS=(
   # FilmCraft (только собственные проекты; видео → mpv, см. SIMPLE)
   'application/x-filmcraft|ai.storyteller.filmcraft.desktop'
   # GridCraft
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|ai.storyteller.gridcraft.desktop'
-  'application/vnd.ms-excel.sheet.macroEnabled.12|ai.storyteller.gridcraft.desktop'
-  'application/vnd.ms-excel.sheet.binary.macroEnabled.12|ai.storyteller.gridcraft.desktop'
-  'application/vnd.oasis.opendocument.spreadsheet|ai.storyteller.gridcraft.desktop'
-  'text/csv|ai.storyteller.gridcraft.desktop'
-  'text/tab-separated-values|ai.storyteller.gridcraft.desktop'
   # LightCraft (RAW + HEIC; jpeg/png/tiff/webp остаются за PhotoCraft)
   'image/heic|ai.storyteller.lightcraft.desktop'
   'image/heif|ai.storyteller.lightcraft.desktop'
@@ -134,16 +126,50 @@ DEFAULTS=(
   'image/wmf|ai.storyteller.vectorcraft.desktop'
   'image/x-eps|ai.storyteller.vectorcraft.desktop'
   # WordCraft (text/plain, text/html, text/markdown сознательно НЕ перехватываем)
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document|ai.storyteller.wordcraft.desktop'
-  'application/vnd.ms-word.document.macroEnabled.12|ai.storyteller.wordcraft.desktop'
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.template|ai.storyteller.wordcraft.desktop'
-  'application/vnd.ms-word.template.macroEnabled.12|ai.storyteller.wordcraft.desktop'
-  'application/msword|ai.storyteller.wordcraft.desktop'
-  'application/msword-template|ai.storyteller.wordcraft.desktop'
-  'application/vnd.oasis.opendocument.text|ai.storyteller.wordcraft.desktop'
-  'application/rtf|ai.storyteller.wordcraft.desktop'
-  'text/rtf|ai.storyteller.wordcraft.desktop'
-  'text/x-tex|ai.storyteller.wordcraft.desktop'
+)
+
+# ─── Офисные форматы: ВСЕГДА LibreOffice (не ArtCraft) ─────────────────────────
+# WordCraft/DeckCraft/GridCraft больше не назначаются обработчиками документов.
+OFFICE_LIBREOFFICE=(
+  # Writer
+  'application/msword|libreoffice-writer.desktop'
+  'application/msword-template|libreoffice-writer.desktop'
+  'application/vnd.ms-word|libreoffice-writer.desktop'
+  'application/vnd.ms-word.document.macroEnabled.12|libreoffice-writer.desktop'
+  'application/vnd.ms-word.template.macroEnabled.12|libreoffice-writer.desktop'
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document|libreoffice-writer.desktop'
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.template|libreoffice-writer.desktop'
+  'application/vnd.oasis.opendocument.text|libreoffice-writer.desktop'
+  'application/vnd.oasis.opendocument.text-template|libreoffice-writer.desktop'
+  'application/vnd.oasis.opendocument.text-master|libreoffice-writer.desktop'
+  'application/vnd.oasis.opendocument.text-web|libreoffice-writer.desktop'
+  'application/rtf|libreoffice-writer.desktop'
+  'text/rtf|libreoffice-writer.desktop'
+  'text/x-tex|libreoffice-writer.desktop'
+  # Calc
+  'application/vnd.ms-excel|libreoffice-calc.desktop'
+  'application/vnd.ms-excel.sheet.macroEnabled.12|libreoffice-calc.desktop'
+  'application/vnd.ms-excel.sheet.binary.macroEnabled.12|libreoffice-calc.desktop'
+  'application/vnd.ms-excel.template.macroEnabled.12|libreoffice-calc.desktop'
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|libreoffice-calc.desktop'
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.template|libreoffice-calc.desktop'
+  'application/vnd.oasis.opendocument.spreadsheet|libreoffice-calc.desktop'
+  'application/vnd.oasis.opendocument.spreadsheet-template|libreoffice-calc.desktop'
+  'text/csv|libreoffice-calc.desktop'
+  'text/tab-separated-values|libreoffice-calc.desktop'
+  # Impress
+  'application/vnd.ms-powerpoint|libreoffice-impress.desktop'
+  'application/vnd.ms-powerpoint.presentation.macroEnabled.12|libreoffice-impress.desktop'
+  'application/vnd.ms-powerpoint.slideshow.macroEnabled.12|libreoffice-impress.desktop'
+  'application/vnd.ms-powerpoint.template.macroEnabled.12|libreoffice-impress.desktop'
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation|libreoffice-impress.desktop'
+  'application/vnd.openxmlformats-officedocument.presentationml.template|libreoffice-impress.desktop'
+  'application/vnd.openxmlformats-officedocument.presentationml.slideshow|libreoffice-impress.desktop'
+  'application/vnd.oasis.opendocument.presentation|libreoffice-impress.desktop'
+  'application/vnd.oasis.opendocument.presentation-template|libreoffice-impress.desktop'
+  # Draw
+  'application/vnd.oasis.opendocument.graphics|libreoffice-draw.desktop'
+  'application/vnd.oasis.opendocument.graphics-template|libreoffice-draw.desktop'
 )
 
 # ─── форматы, которые НЕ должны уехать в Craft ───────────────────────────────
@@ -270,6 +296,17 @@ fi
 
 say "── 2/4 значения по умолчанию (xdg-mime)"
 for row in "${DEFAULTS[@]}"; do set_default "${row%%|*}" "${row#*|}"; done
+
+say "── 2b/4 офисные документы → LibreOffice (принудительно)"
+for row in "${OFFICE_LIBREOFFICE[@]}"; do
+  mime="${row%%|*}"; id="${row#*|}"
+  if [[ $MODE == --dry-run || $MODE == --check ]]; then
+    say "  → $mime → $id"
+  else
+    xdg-mime default "$id" "$mime" || true
+    say "  + $mime → $id"
+  fi
+done
 
 say "── 3/4 форматы вне Craft: простые просмотрщики и прежние приложения"
 for row in "${SIMPLE[@]}"; do
