@@ -89,3 +89,7 @@ Hub = archlinux-server (Syncthing-хаб + dsync QUIC UDP `0.0.0.0:42069`); dsyn
 - Graceful shutdown через `/usr/local/bin/graceful-shutdown` (Docker stop → sync → poweroff)
 - Задержка до shutdown: 10 мин (OFFDURATION 600)
 - Проверка: `ssh mkair-server-tmn "upsc apc-ups"`
+
+## Общие правила генерации контента
+- Исключить длинные тире
+- ...
