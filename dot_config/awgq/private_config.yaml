@@ -6,6 +6,7 @@ bypass_domains:
 - modeus.utmn.ru
 - metrolog.mkair-it.ru
 - netology.ru
+- disk.mkair.ru
 configured: true
 current_profile: default
 mesh_vpn:
