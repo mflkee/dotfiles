@@ -1,3 +1,5 @@
+# Added by "rex terminfo setup". Remove it with "rex terminfo remove".
+Include "/home/mflkee/.config/rex/ssh_config"
 Host *
   AddKeysToAgent yes
   HashKnownHosts yes
