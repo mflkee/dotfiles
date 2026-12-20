@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# vim: ft=bash
+# Fleet-wide audit/diagnostics utilities + paccache timer.
+# Runs after every chezmoi apply (run_after_), so machines that skipped during
+# a pending system upgrade catch up automatically on the next dsync cycle.
+# Idempotent: exits silently when everything is already present; never fails
+# chezmoi apply.
+set -uo pipefail
+
+command -v pacman >/dev/null 2>&1 || exit 0
+
+PACKAGES=(
+  pacman-contrib
+  dmidecode
+  nvme-cli
+  smartmontools
+  sysstat
+  iotop
+  ethtool
+  mtr
+  whois
+  socat
+  qpdf
+  yq
+  just
+  shellcheck
+  git-lfs
+  python-pipx
+  git-delta
+  duf
+  ncdu
+)
+
+MISSING=()
+for pkg in "${PACKAGES[@]}"; do
+  pacman -Q "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
+done
+
+need_timer=0
+if command -v paccache >/dev/null 2>&1 && ! systemctl is-enabled --quiet paccache.timer 2>/dev/null; then
+  need_timer=1
+fi
+
+if [ "${#MISSING[@]}" -eq 0 ] && [ "$need_timer" -eq 0 ]; then
+  exit 0
+fi
+
+# Never let a stale repo break the transaction (new openssl vs old sudo etc).
+if [ "${#MISSING[@]}" -gt 0 ] && [ -n "$(pacman -Quq 2>/dev/null | head -n1)" ]; then
+  echo "[fleet-tools] system update pending; skipping install (run: sudo pacman -Syu, then next apply)"
+  exit 0
+fi
+
+if sudo -n true 2>/dev/null; then
+  SUDO=(sudo -n)
+elif [ -t 0 ]; then
+  SUDO=(sudo)
+else
+  [ "${#MISSING[@]}" -gt 0 ] && echo "[fleet-tools] missing: ${MISSING[*]} — run: sudo pacman -S --needed ${MISSING[*]}"
+  exit 0
+fi
+
+if [ "${#MISSING[@]}" -gt 0 ]; then
+  if "${SUDO[@]}" pacman -S --needed --noconfirm "${MISSING[@]}"; then
+    echo "[fleet-tools] installed: ${MISSING[*]}"
+  else
+    echo "[fleet-tools] pacman failed (maybe stale repos); skipped. Run: sudo pacman -Syu && sudo pacman -S --needed ${MISSING[*]}"
+    exit 0
+  fi
+fi
+
+if command -v paccache >/dev/null 2>&1 && ! systemctl is-enabled --quiet paccache.timer 2>/dev/null; then
+  "${SUDO[@]}" systemctl enable --now paccache.timer >/dev/null 2>&1 || true
+fi
+exit 0
