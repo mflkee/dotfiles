@@ -427,7 +427,7 @@ binds {
     // Suggested binds for running programs: terminal and screen locker.
     Mod+T hotkey-overlay-title="Open a Terminal: ghostty" { spawn "ghostty"; }
     Super+Alt+L hotkey-overlay-title="Lock Screen (gtklock)" {
-        spawn "gtklock"
+        spawn-sh "exec ~/.local/bin/gtklock-lock"
     }
     // Аварийный выход из залипшего локскрина: allow-when-locked нужен, чтобы
     // хоткей срабатывал, когда сессия уже залочена (niri иначе не передаёт

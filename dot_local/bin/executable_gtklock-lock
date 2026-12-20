@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Lock session with gtklock using the current Noctalia/system wallpaper.
+
+gtklock is a separate GTK process and does not know Noctalia's wallpaper.
+Before locking we resolve the active output's wallpaper via Noctalia IPC
+and point ~/.config/gtklock/wallpaper at it. style.css references that
+stable symlink, so every lock uses the current system wallpaper and follows
+wallpaper changes automatically.
+
+Run with --sync-only to refresh the symlink without locking.
+"""
+import json
+import os
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+WALLPAPER_LINK = os.path.join(HOME, ".config", "gtklock", "wallpaper")
+
+
+def run_quiet(cmd):
+    try:
+        return subprocess.check_output(
+            cmd, stderr=subprocess.DEVNULL, text=True, timeout=3
+        ).strip()
+    except Exception:
+        return ""
+
+
+def current_wallpaper():
+    connector = ""
+    raw = run_quiet(["niri", "msg", "-j", "focused-output"])
+    if raw:
+        try:
+            connector = json.loads(raw).get("name") or ""
+        except Exception:
+            connector = ""
+
+    candidates = []
+    if connector:
+        candidates.append(["noctalia", "msg", "wallpaper-get", connector])
+    candidates.extend([
+        ["noctalia", "msg", "wallpaper-get"],
+        ["noctalia", "msg", "wallpaper-get", "eDP-1"],
+    ])
+    for cmd in candidates:
+        path = run_quiet(cmd)
+        if path and os.path.isfile(path):
+            return path
+    return ""
+
+
+def sync_wallpaper():
+    path = current_wallpaper()
+    if not path:
+        return False
+    os.makedirs(os.path.dirname(WALLPAPER_LINK), exist_ok=True)
+    tmp = f"{WALLPAPER_LINK}.tmp.{os.getpid()}"
+    try:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        os.symlink(path, tmp)
+        os.replace(tmp, WALLPAPER_LINK)
+        return True
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def main():
+    args = sys.argv[1:]
+    sync_only = bool(args) and args[0] == "--sync-only"
+    if sync_only:
+        args = args[1:]
+    sync_wallpaper()
+    if sync_only:
+        return 0
+    os.execvp("gtklock", ["gtklock", *args])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

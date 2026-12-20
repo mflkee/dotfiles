@@ -1,8 +1,10 @@
-/* gtklock — цвета берутся из noctalia.css (шаблон Noctalia), фон запинен. */
+/* gtklock: цвета берутся из noctalia.css (шаблон Noctalia), фон — текущие
+   системные обои через симлинк ~/.config/gtklock/wallpaper (его обновляет
+   ~/.local/bin/gtklock-lock перед запуском gtklock). */
 @import url("noctalia.css");
 
 window {
-    background-image: url("/home/mflkee/Pictures/Wallpapers/vesper-lock.png");
+    background-image: url("/home/mflkee/.config/gtklock/wallpaper");
     background-size: cover;
     background-position: center;
     background-color: @gtklock_bg;

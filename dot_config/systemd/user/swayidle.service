@@ -14,7 +14,7 @@ Type=simple
 # swayidle-screenoff сработал, а лок — нет (HDMI HPD loop), экран остался
 # чёрным. Возвращаем проверенную схему «лок без гашения», пока не починим
 # HDMI-кабель/порт/монитор.
-ExecStart=/usr/bin/swayidle timeout 600 'pgrep -x gtklock >/dev/null || gtklock' before-sleep 'pgrep -x gtklock >/dev/null || gtklock'
+ExecStart=/usr/bin/swayidle timeout 600 'pgrep -x gtklock >/dev/null || gtklock-lock' before-sleep 'pgrep -x gtklock >/dev/null || gtklock-lock'
 Restart=on-failure
 RestartSec=2s
 

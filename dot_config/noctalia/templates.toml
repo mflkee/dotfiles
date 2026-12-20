@@ -42,8 +42,9 @@ input_path = "$XDG_CONFIG_HOME/noctalia/templates/noctwhspr-mic-osd.css"
 output_path = "$XDG_CONFIG_HOME/hyprwhspr/theme/mic-osd.css"
 
 # gtklock (внешний локскрин на ноутбуке): только @define-color-токены.
-# Сам style.css лежит в dotfiles и импортирует этот файл; так при смене темы
-# цвета лока следуют палитре, а wallpaper остаётся статичным.
+# Сам style.css лежит в dotfiles и импортирует этот файл; цвета лока следуют
+# палитре. Фон берётся из текущих системных обоев: перед запуском gtklock
+# скрипт gtklock-lock обновляет симлинк ~/.config/gtklock/wallpaper.
 [theme.templates.user.gtklock]
 input_path = "$XDG_CONFIG_HOME/noctalia/templates/gtklock.css"
 output_path = "$XDG_CONFIG_HOME/gtklock/noctalia.css"
