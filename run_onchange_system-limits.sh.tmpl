@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# vim: ft=bash
+# Fleet-wide sane system limits for Arch machines:
+# - journald: not more than 500 MB / 1 month (crash loops otherwise eat GBs)
+# - systemd-coredump: keep at most 1 GB of dumps
+# - paccache.timer: weekly cache cleanup
+# Idempotent; skips non-Arch machines.
+set -uo pipefail
+
+command -v pacman >/dev/null 2>&1 || exit 0
+
+JOURNAL_CONF=/etc/systemd/journald.conf.d/limit.conf
+COREDUMP_CONF=/etc/systemd/coredump.conf.d/limit.conf
+
+journal_tmp=$(mktemp)
+coredump_tmp=$(mktemp)
+trap 'rm -f "$journal_tmp" "$coredump_tmp"' EXIT
+
+cat >"$journal_tmp" <<'EOF'
+[Journal]
+SystemMaxUse=500M
+MaxRetentionSec=1month
+EOF
+
+cat >"$coredump_tmp" <<'EOF'
+[Coredump]
+MaxUse=1G
+KeepFree=2G
+ProcessSizeMax=1G
+EOF
+
+need_write=0
+count=0
+if [ ! -f "$JOURNAL_CONF" ] || ! cmp -s "$journal_tmp" "$JOURNAL_CONF"; then
+  need_write=1
+fi
+if [ ! -f "$COREDUMP_CONF" ] || ! cmp -s "$coredump_tmp" "$COREDUMP_CONF"; then
+  need_write=1
+fi
+need_timer=0
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl is-enabled --quiet paccache.timer 2>/dev/null || need_timer=1
+fi
+
+if [ "$need_write" -eq 0 ] && [ "$need_timer" -eq 0 ]; then
+  echo "[system-limits] journald/coredump limits and paccache.timer already applied"
+  exit 0
+fi
+
+if sudo -n true 2>/dev/null; then
+  SUDO=(sudo -n)
+elif [ -t 0 ]; then
+  SUDO=(sudo)
+else
+  echo "[system-limits] sudo requires password/TTY; skipped. Run: chezmoi apply --sudo (or sudo manually)"
+  exit 0
+fi
+
+if [ "$need_write" -eq 1 ]; then
+  "${SUDO[@]}" install -Dm644 "$journal_tmp" "$JOURNAL_CONF"
+  "${SUDO[@]}" install -Dm644 "$coredump_tmp" "$COREDUMP_CONF"
+  echo "[system-limits] journald/coredump limits installed"
+  if command -v systemctl >/dev/null 2>&1; then
+    "${SUDO[@]}" systemctl restart systemd-journald 2>/dev/null || true
+  fi
+fi
+
+if [ "$need_timer" -eq 1 ] && command -v paccache >/dev/null 2>&1; then
+  "${SUDO[@]}" systemctl enable --now paccache.timer 2>/dev/null || true
+  echo "[system-limits] paccache.timer enabled"
+fi
+
+exit 0

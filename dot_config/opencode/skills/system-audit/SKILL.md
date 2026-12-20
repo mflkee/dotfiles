@@ -14,7 +14,14 @@ description: |
 Full read-mostly audit first, then safe fixes. Report findings with sizes and
 paths; ask before deleting personal files or anything that could be missed.
 
-## Order
+## Workflow
+
+- A system fix made on one machine must be codified in `~/dotfiles` so it
+  reaches the rest of the fleet through git + dsync: user files as `dot_*`,
+  packages in `run_onchange_install-*.sh.tmpl`, `/etc`/systemd changes in
+  idempotent `run_onchange_*.sh.tmpl` with host gating from
+  `.chezmoidata/machines.yaml`. Then commit + push and run `dsync push`;
+  verify `dsync status` shows `dotfiles: pull ok` on the machines.
 
 1. Disk: `df -h`, `du -sh ~/* ~/.[!.]* | sort -h`, `du -sh ~/.cache/*`,
    `du -sh ~/.local/share/*`, `/var/cache/pacman/pkg`, `/var/log`,

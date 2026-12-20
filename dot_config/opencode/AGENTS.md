@@ -93,3 +93,18 @@ Hub = archlinux-server (Syncthing-хаб + dsync QUIC UDP `0.0.0.0:42069`); dsyn
 ## Общие правила генерации контента
 - Исключить длинные тире
 - Отвечать по делу, без лишней воды
+
+## Правки на одной машине должны уезжать на весь флот
+
+- Пользовательские конфиги, скрипты, скиллы, юниты: только через `~/dotfiles`
+  (chezmoi source of truth), затем `chezmoi apply`, `git add/commit/push`,
+  `dsync push`; хаб подтянет `dotfiles` на остальные машины (`post_pull`).
+- Системные изменения (`/etc`, systemd-юниты, лимиты, пакеты): оформлять
+  идемпотентными `run_onchange_*.sh.tmpl` в `~/dotfiles` (с проверкой sudo,
+  без падения в non-interactive dsync) и/или списками пакетов в
+  `run_once_after_install-*-packages.sh.tmpl`; хост-специфику прятать за
+  `.chezmoidata/machines.yaml` и шаблоны, не хардкодить в общих файлах.
+- Проверка раскатки: `dsync status` (у машин `dotfiles: pull ok`) и
+  `git -C ~/dotfiles status`; для niri после правок конфига:
+  `niri msg action load-config-file`, для user-юнитов: `daemon-reload` +
+  restart нужного юнита.

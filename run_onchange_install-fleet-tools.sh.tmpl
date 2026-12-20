@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# vim: ft=bash
+# Install fleet-wide audit/diagnostics utilities (idempotent; Arch only).
+# Uses passwordless sudo when available, interactive sudo on a TTY, otherwise
+# prints the exact missing command. Runs again when the package list changes.
+set -uo pipefail
+
+command -v pacman >/dev/null 2>&1 || exit 0
+
+PACKAGES=(
+  dmidecode
+  nvme-cli
+  smartmontools
+  sysstat
+  iotop
+  ethtool
+  mtr
+  whois
+  socat
+  qpdf
+  yq
+  just
+  shellcheck
+  git-lfs
+  python-pipx
+  git-delta
+  duf
+  ncdu
+)
+
+MISSING=()
+for pkg in "${PACKAGES[@]}"; do
+  pacman -Q "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
+done
+
+if [ "${#MISSING[@]}" -eq 0 ]; then
+  echo "[fleet-tools] all audit utilities already installed"
+  exit 0
+fi
+
+if sudo -n true 2>/dev/null; then
+  SUDO=(sudo -n)
+elif [ -t 0 ]; then
+  SUDO=(sudo)
+else
+  echo "[fleet-tools] missing: ${MISSING[*]} — run: sudo pacman -S --needed ${MISSING[*]}"
+  exit 0
+fi
+
+"${SUDO[@]}" pacman -S --needed --noconfirm "${MISSING[@]}"
+rc=$?
+[ "$rc" -eq 0 ] && echo "[fleet-tools] installed: ${MISSING[*]}"
+exit "$rc"

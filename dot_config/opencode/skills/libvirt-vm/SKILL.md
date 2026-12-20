@@ -39,9 +39,10 @@ virsh -c qemu:///system net-dhcp-leases default
 virt-viewer --connect qemu:///system codesys-lab
 ```
 
-Pools: `default`, `isos`, `isos-1`, `nvram`, `opencode`, `SIKN1520SCADA`.
-Stale pool `astra` removed 2026-12-21. `dmidecode` installed to silence
-libvirtd warning.
+Pools: `default`, `isos-1`, `nvram`, `SIKN1520SCADA` (stale `astra`, `isos`,
+`opencode` removed 2026-12-21; `run_onchange_cleanup-libvirt-pools.sh` cleans
+the last two if their target dirs disappear on other machines too). `dmidecode`
+installed to silence libvirtd warning.
 
 ## Sources of truth
 

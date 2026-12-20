@@ -5,6 +5,21 @@
 - Prefer editing files in this repo directly, or use `chezmoi edit <target> --apply`.
 - The chezmoi source repo is `/home/mflkee/dotfiles` (`chezmoi source-path`).
 
+## Изменения на одной машине → весь флот
+
+- Всё, что делаем на машине, должно приезжать на другие машины через этот репо, а не жить только в live-системе:
+  - пользовательские конфиги/скрипты/скиллы → `dot_config/`, `dot_local/` (chezmoi);
+  - пакеты → `run_onchange_install-*.sh.tmpl` (idempotent, `--needed`) + списки в `run_once_after_install-*-packages.sh.tmpl`;
+  - системные файлы `/etc/...`, лимиты, systemd-юниты → `run_onchange_*.sh.tmpl` (идемпотентно, с проверкой `sudo -n`/TTY, без падения в non-interactive dsync apply);
+  - хост-специфика → только через `.chezmoidata/machines.yaml` и шаблоны `{{ ... }}`, не хардкодом в общих файлах.
+- После правок: `chezmoi apply` (локально), `git add/commit`, `git push` в `mflkee/dotfiles`; `dsync push`
+  анонсирует состояние, хаб подтягивает репо на остальные машины (`post_pull = chezmoi apply --force`).
+- Проверка после раскатки: `dsync status` → `dotfiles: pull ok` у машин; на машинах с niri/Noctalia
+  изменения конфигов требуют перезагрузки конфига (niri: `niri msg action load-config-file`,
+  systemd user: `systemctl --user daemon-reload` + restart нужного юнита).
+- Если для системного шага нужен пароль sudo, на машине без NOPASSWD скрипт печатает команду/пропускается
+  при dsync apply; применить интерактивно: `chezmoi apply --sudo` или вручную указанную команду.
+
 # Infrastructure
 
 ## Centralized Obsidian on archlinux-server
