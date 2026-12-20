@@ -38,6 +38,15 @@ if [ "${#MISSING[@]}" -eq 0 ]; then
   exit 0
 fi
 
+# On an outdated Arch system a plain pacman -S can hit dependency conflicts
+# (new openssl vs old sudo/curl etc). Never break chezmoi/dsync apply: skip
+# until the machine is fully updated.
+if [ -n "$(pacman -Quq 2>/dev/null | head -n1)" ]; then
+  echo "[fleet-tools] system update pending; skipping install (run: sudo pacman -Syu, then chezmoi apply)"
+  echo "[fleet-tools] missing: ${MISSING[*]}"
+  exit 0
+fi
+
 if sudo -n true 2>/dev/null; then
   SUDO=(sudo -n)
 elif [ -t 0 ]; then
@@ -47,7 +56,9 @@ else
   exit 0
 fi
 
-"${SUDO[@]}" pacman -S --needed --noconfirm "${MISSING[@]}"
-rc=$?
-[ "$rc" -eq 0 ] && echo "[fleet-tools] installed: ${MISSING[*]}"
-exit "$rc"
+if "${SUDO[@]}" pacman -S --needed --noconfirm "${MISSING[@]}"; then
+  echo "[fleet-tools] installed: ${MISSING[*]}"
+else
+  echo "[fleet-tools] pacman failed (maybe stale repos); skipped, не ломаем chezmoi apply. Run: sudo pacman -Syu && sudo pacman -S --needed ${MISSING[*]}"
+fi
+exit 0
