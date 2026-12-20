@@ -8,6 +8,7 @@ set -uo pipefail
 command -v pacman >/dev/null 2>&1 || exit 0
 
 PACKAGES=(
+  pacman-contrib
   dmidecode
   nvme-cli
   smartmontools
@@ -58,6 +59,9 @@ fi
 
 if "${SUDO[@]}" pacman -S --needed --noconfirm "${MISSING[@]}"; then
   echo "[fleet-tools] installed: ${MISSING[*]}"
+  if command -v paccache >/dev/null 2>&1; then
+    "${SUDO[@]}" systemctl enable --now paccache.timer >/dev/null 2>&1 || true
+  fi
 else
   echo "[fleet-tools] pacman failed (maybe stale repos); skipped, не ломаем chezmoi apply. Run: sudo pacman -Syu && sudo pacman -S --needed ${MISSING[*]}"
 fi
