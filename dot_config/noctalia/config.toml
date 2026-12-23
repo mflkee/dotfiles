@@ -5,7 +5,7 @@
 # файл был источником истины, соответствующий ключ из state надо убрать.
 
 [plugins]
-enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq", "ayagmar/niri-computer-use" ]
+enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq", "goodroot/noctwhspr", "ayagmar/niri-computer-use" ]
 
 # Встроенный локскрин Noctalia на archlinux-notebook ВЫКЛЮЧЕН: сессию лочит
 # отдельный gtklock (systemd user unit swayidle.service + keybind gtklock).
