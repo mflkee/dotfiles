@@ -472,6 +472,7 @@ binds {
     Mod+Ctrl+Escape repeat=false hotkey-overlay-title="Open Noctalia Session Menu" {
         spawn "noctalia" "msg" "panel-toggle" "session"
     }
+    Mod+Alt+Escape allow-inhibiting=false allow-when-locked=true hotkey-overlay-title="Stop the AI agent (niri-computer-use)" { spawn "/home/mflkee/.local/bin/niri-computer-use" "stop"; }
     Mod+Ctrl+D hotkey-overlay-title="Run an Application: fuzzel" { spawn "fuzzel"; }
     Mod+Z hotkey-overlay-title="Open Zen Browser" { spawn "zen-browser"; }
     // Стенд MasterSCADA в KVM: поднять уже открытую консоль VM (или открыть её).

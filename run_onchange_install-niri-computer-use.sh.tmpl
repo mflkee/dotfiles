@@ -1,0 +1,40 @@
+#!/bin/bash
+# vim: ft=bash
+# run_onchange install niri-computer-use 0.2.2 (MCP server for driving niri desktop)
+
+{{- $has_niri := false -}}
+{{- if hasKey .machines .chezmoi.hostname -}}
+{{-   $has_niri = (index .machines .chezmoi.hostname).has_niri -}}
+{{- end -}}
+{{- if not $has_niri }}
+echo "Not a niri desktop, skipping niri-computer-use install."
+exit 0
+{{- end }}
+
+set -uo pipefail
+
+VERSION="0.2.2"
+BIN="$HOME/.local/bin/niri-computer-use"
+
+if [[ -x "$BIN" ]] && "$BIN" --version 2>/dev/null | grep -qx "niri-computer-use $VERSION"; then
+  echo "[chezmoi] niri-computer-use $VERSION already installed."
+  exit 0
+fi
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+if ! curl -fsSL --connect-timeout 15 --max-time 120 \
+  "https://github.com/ayagmar/niri-computer-use/releases/latest/download/install.sh" \
+  -o "$TMP/install.sh"; then
+  echo "[chezmoi] niri-computer-use: could not download install.sh, skipping"
+  exit 0
+fi
+
+if ! NCU_VERSION="$VERSION" NCU_REGISTER=0 sh "$TMP/install.sh"; then
+  echo "[chezmoi] niri-computer-use: install failed, skipping"
+  exit 0
+fi
+
+echo "[chezmoi] niri-computer-use $VERSION installed."
+exit 0
