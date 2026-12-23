@@ -29,10 +29,10 @@ tint_intensity = 0.15
 font_family = "FiraCode Nerd Font Mono"
 corner_radius_scale = 1.1
 
-# Синхронизировать wallpaper/colors/mode/layout с noctalia-greeter
-# (при смене темы; polkit-агент уже поднят через polkit-agent-ensure).
+# Не синхронизировать обои на экран входа: greeter.toml задаёт чёрный фон.
+# (auto_sync выключен 2026-12-23 по просьбе: обои на логине не нужны).
 [shell.greeter_sync]
-auto_sync = true
+auto_sync = false
 
 [bar.default]
 thickness = 36

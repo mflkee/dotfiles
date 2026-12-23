@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# vim: ft=bash
+# Дефолтный вид загрузки и логина без обоев:
+# - Limine: убрать кастомную тему (wallpaper/цвета/хэдер) и хук 97-theme;
+# - noctalia-greeter: чёрный фон через /var/lib/noctalia-greeter/greeter.toml,
+#   удалить синхронизированные обои из sync.toml.
+# Идемпотентно; пропускает машины без Limine/Noctalia Greeter.
+set -uo pipefail
+
+need_limine=0
+if [ -f /etc/limine-theme.conf ] || [ -e /etc/boot/hooks/post.d/97-theme ] \
+   || [ -d /boot/limine-theme ]; then
+  need_limine=1
+fi
+if [ -f /boot/limine.conf ] && grep -q '^### theme-begin$' /boot/limine.conf; then
+  need_limine=1
+fi
+
+need_greeter=0
+greeter_dir=/var/lib/noctalia-greeter
+if [ -d "$greeter_dir" ]; then
+  for f in "$greeter_dir"/wallpaper*; do
+    [ -e "$f" ] && need_greeter=1
+  done
+  if [ -f "$greeter_dir/sync.toml" ] && grep -qE '^[[:space:]]*\[appearance\.wallpapers?(\.[^]]*)?\]' "$greeter_dir/sync.toml"; then
+    need_greeter=1
+  fi
+  if [ ! -f "$greeter_dir/greeter.toml" ]; then
+    need_greeter=1
+  elif ! grep -q '^fill_color = "#000000"$' "$greeter_dir/greeter.toml"; then
+    need_greeter=1
+  fi
+fi
+
+if [ "$need_limine" -eq 0 ] && [ "$need_greeter" -eq 0 ]; then
+  exit 0
+fi
+
+if sudo -n true 2>/dev/null; then
+  SUDO=(sudo -n)
+elif [ -t 0 ]; then
+  SUDO=(sudo)
+else
+  echo "[boot-login-defaults] нужен root (sudo/pkexec); пропущено"
+  exit 0
+fi
+
+if [ "$need_limine" -eq 1 ]; then
+  if [ -f /boot/limine.conf ]; then
+    "${SUDO[@]}" sed -i '/^### theme-begin$/,/^### theme-end$/d' /boot/limine.conf
+  fi
+  "${SUDO[@]}" rm -f /etc/boot/hooks/post.d/97-theme /etc/limine-theme.conf
+  "${SUDO[@]}" rm -rf /boot/limine-theme
+  echo "[boot-login-defaults] Limine: кастомная тема убрана, дефолтный вид"
+fi
+
+if [ "$need_greeter" -eq 1 ]; then
+  tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
+  cat >"$tmp" <<'EOF'
+# Declarative admin config. Solid black background; no wallpaper on login screen.
+[appearance.wallpaper]
+fill_color = "#000000"
+EOF
+  "${SUDO[@]}" install -Dm644 -o greeter -g greeter "$tmp" "$greeter_dir/greeter.toml"
+  "${SUDO[@]}" rm -f "$greeter_dir"/wallpaper*
+  if [ -f "$greeter_dir/sync.toml" ]; then
+    awk '
+      /^[[:space:]]*\[appearance\.wallpapers?(\.[^]]*)?\][[:space:]]*$/ {skip=1; next}
+      /^[[:space:]]*\[/ {skip=0}
+      !skip {print}
+    ' "$greeter_dir/sync.toml" > "$tmp"
+    "${SUDO[@]}" install -Dm644 -o greeter -g greeter "$tmp" "$greeter_dir/sync.toml"
+  fi
+  echo "[boot-login-defaults] noctalia-greeter: чёрный фон без обоев"
+fi
+
+exit 0
