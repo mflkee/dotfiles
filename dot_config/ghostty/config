@@ -5,6 +5,10 @@ font-family = "FiraCode Nerd Font Mono"
 font-family = "Iosevka Nerd Font Mono"
 font-feature = "calt"
 font-size = 14
+# +1px к высоте ячейки: 44 ряда по 23px давали 20px остатка внизу окна
+# (статус-бар tmux «висел» выше края). С ячейкой 24px сетка 43×24=1032px
+# заполняет окно по высоте ровно, строка статуса садится в самый край.
+adjust-cell-height = 1
 
 # Background — матовое стекло: сквозь терминал просвечивают обои.
 # Обязательно парой с глобальным blur в niri, иначе фон будет резким.
