@@ -35,11 +35,12 @@ corner_radius_scale = 1.1
 auto_sync = false
 
 [bar.default]
-thickness = 36
+thickness = 24
 margin_edge = 0
-margin_ends = 0
+margin_ends = 10
 padding = 18
-radius = 0
+radius = 10
+font_family = "FiraCode Nerd Font Mono"
 background_opacity = 0.82
 border_width = 0
 border = "outline_variant"
