@@ -62,5 +62,3 @@ minimum-contrast = 1.1
 
 # Vesper (Noctalia palette) — палитра всей системы
 theme = noctalia
-
-# dsync sync-test desktop->notebook 2026-12-23
