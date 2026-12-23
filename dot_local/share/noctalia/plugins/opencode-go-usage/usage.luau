@@ -310,9 +310,9 @@ local function accountRows(rows)
 end
 
 -- Следующий за активным аккаунт из списка accounts/*.json; fallback a->b/b->a.
--- Возвращает name или nil + причину. Протухшие токены пропускаются: раньше
--- клик уводил виджет на мёртвый аккаунт (401), и бар показывал вместо цифр
--- голую метку с ⚠.
+-- Возвращает name или nil + причину. Живые аккаунты в приоритете; если живой
+-- только активный, а другой протух — возвращаем протухший с reason="expired",
+-- чтобы клик по бару мог открыть login прямо из виджета.
 local function nextAccount()
   local names = accountNames()
   if #names < 2 then
@@ -334,6 +334,11 @@ local function nextAccount()
   for _, name in ipairs(usable) do
     if name ~= activeAccount then
       return name
+    end
+  end
+  for _, name in ipairs(expired) do
+    if name ~= activeAccount then
+      return name, "expired"
     end
   end
   return usable[1]
@@ -914,9 +919,18 @@ function onClick()
     return
   end
 
-  local target = nextAccount()
+  local target, targetReason = nextAccount()
 
-  -- 2. Есть куда переключаться, но у цели нет консольного входа: в V2 именно
+  -- 2. Целевой аккаунт протух: открываем device flow прямо из бара.
+  if target ~= nil and target ~= activeAccount and (targetReason == "expired" or tokenExpired(target)) then
+    if not canFix then return end
+    launchLogin(target)
+    noctalia.notify("OpenCode Go",
+      "токен «" .. accountDisplay(target) .. "» истёк — открыл браузер и терминал для входа")
+    return
+  end
+
+  -- 3. Есть куда переключаться, но у цели нет консольного входа: в V2 именно
   -- он определяет плательщика, поэтому само переключение не сработает.
   if target ~= nil and target ~= activeAccount and not hasCliCred(target) then
     if not canFix then return end
@@ -927,7 +941,7 @@ function onClick()
     return
   end
 
-  -- 3. Нормальное переключение.
+  -- 4. Нормальное переключение.
   if target ~= nil and target ~= activeAccount then
     runSwitch(target)
     return
