@@ -79,6 +79,7 @@ machines:
     # ~/.config/noctalia/use-external-locker создаёт set-noctalia-idle.
     external_locker: true
     noctalia_lock_watchdog: false
+    gtklock_monitor_priority: "HDMI-A-1;eDP-1"
   archlinux-desktop:
     wm: niri
     desktop: gnome
@@ -100,6 +101,11 @@ machines:
     # run_onchange_after_mic-auto-switch.sh при первом apply переводит
     # default-source на USB-микрофон, если там всё ещё Scarlett; дальше
     # mic-auto-switch переключает на BT-наушники, когда они подключены.
+    # Внешний локскрин gtklock + swayidle (как на ноутбуке): встроенный
+    # локскрин Noctalia выключается в noctalia-set-idle по маркеру.
+    external_locker: true
+    noctalia_lock_watchdog: false
+    gtklock_monitor_priority: "DP-4;HDMI-A-2"
     noctalia:
       wallhaven_query: ""
       network_view: "wifi"

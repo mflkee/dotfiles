@@ -1,0 +1,43 @@
+{{- $external := false -}}
+{{- if hasKey .machines .chezmoi.hostname -}}
+{{-   $m := index .machines .chezmoi.hostname -}}
+{{-   if hasKey $m "external_locker" -}}
+{{-     $external = $m.external_locker -}}
+{{-   end -}}
+{{- end -}}
+{{- if not $external -}}
+#!/usr/bin/env bash
+echo "External locker is not enabled for this machine, skipping gtklock/swayidle packages."
+exit 0
+{{- else -}}
+#!/usr/bin/env bash
+# vim: ft=bash
+# Устанавливает пакеты внешнего локскрина (gtklock + swayidle) на машинах
+# с external_locker: true. Идемпотентно, не падает в non-interactive dsync.
+set -uo pipefail
+
+command -v pacman >/dev/null 2>&1 || exit 0
+
+PACKAGES=(gtklock swayidle)
+MISSING=()
+for pkg in "${PACKAGES[@]}"; do
+  pacman -Q "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
+done
+
+if [ "${#MISSING[@]}" -eq 0 ]; then
+  exit 0
+fi
+
+if sudo -n true 2>/dev/null; then
+  SUDO=(sudo -n)
+elif [ -t 0 ]; then
+  SUDO=(sudo)
+else
+  echo "[lockscreen-packages] sudo требует пароль/TTY; пропущено: ${MISSING[*]}"
+  exit 0
+fi
+
+"${SUDO[@]}" pacman -S --needed --noconfirm "${MISSING[@]}"
+echo "[lockscreen-packages] установлены: ${MISSING[*]}"
+exit 0
+{{- end }}
