@@ -1,21 +1,30 @@
 #!/usr/bin/env python3
-"""Lock session with gtklock using the current Noctalia/system wallpaper.
+"""Lock session using the current Noctalia/system wallpaper.
 
 gtklock is a separate GTK process and does not know Noctalia's wallpaper.
 Before locking we resolve the active output's wallpaper via Noctalia IPC
-and point ~/.config/gtklock/wallpaper at it. style.css references that
-stable symlink, so every lock uses the current system wallpaper and follows
-wallpaper changes automatically.
+(falling back to Noctalia's settings.toml when IPC is unavailable) and point
+~/.config/gtklock/wallpaper at it. style.css references that stable symlink,
+so every lock uses the current system wallpaper.
+
+On machines without gtklock (built-in Noctalia locker) the script falls back
+to `noctalia msg session lock`.
 
 Run with --sync-only to refresh the symlink without locking.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 
 HOME = os.path.expanduser("~")
 WALLPAPER_LINK = os.path.join(HOME, ".config", "gtklock", "wallpaper")
+SETTINGS = os.path.join(
+    os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local", "state"),
+    "noctalia",
+    "settings.toml",
+)
 
 
 def run_quiet(cmd):
@@ -27,15 +36,17 @@ def run_quiet(cmd):
         return ""
 
 
-def current_wallpaper():
-    connector = ""
+def connector_name():
     raw = run_quiet(["niri", "msg", "-j", "focused-output"])
     if raw:
         try:
-            connector = json.loads(raw).get("name") or ""
+            return json.loads(raw).get("name") or ""
         except Exception:
-            connector = ""
+            pass
+    return ""
 
+
+def wallpaper_from_ipc(connector):
     candidates = []
     if connector:
         candidates.append(["noctalia", "msg", "wallpaper-get", connector])
@@ -46,6 +57,42 @@ def current_wallpaper():
     for cmd in candidates:
         path = run_quiet(cmd)
         if path and os.path.isfile(path):
+            return path
+    return ""
+
+
+def wallpaper_from_settings(connector):
+    if not os.path.isfile(SETTINGS):
+        return ""
+    try:
+        import tomllib
+    except Exception:
+        return ""
+    try:
+        with open(SETTINGS, "rb") as fh:
+            data = tomllib.load(fh)
+    except Exception:
+        return ""
+
+    wp = data.get("wallpaper") or {}
+    mon = ((wp.get("monitors") or {}).get(connector) or {}) if connector else {}
+    for candidate in (
+        mon.get("path"),
+        (wp.get("default") or {}).get("path"),
+        (wp.get("last") or {}).get("path"),
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return ""
+
+
+def current_wallpaper():
+    connector = connector_name()
+    for path in (
+        wallpaper_from_ipc(connector),
+        wallpaper_from_settings(connector),
+    ):
+        if path:
             return path
     return ""
 
@@ -78,7 +125,17 @@ def main():
     sync_wallpaper()
     if sync_only:
         return 0
-    os.execvp("gtklock", ["gtklock", *args])
+
+    gtklock = shutil.which("gtklock")
+    if gtklock:
+        os.execvp(gtklock, [gtklock, *args])
+
+    # Built-in Noctalia locker (desktop/mkair without gtklock).
+    if shutil.which("noctalia"):
+        os.execvp("noctalia", ["noctalia", "msg", "session", "lock"])
+
+    print("gtklock-lock: neither gtklock nor noctalia found", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
