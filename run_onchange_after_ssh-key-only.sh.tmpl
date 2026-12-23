@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# vim: ft=bash
+# Key-only SSH на личных машинах. mkair-server-tmn (рабочий) не трогаем.
+# Idempotent; в non-interactive без sudo просто пропускает.
+set -uo pipefail
+
+host="$(hostname 2>/dev/null || true)"
+if [ "$host" = "mkair-server-tmn" ]; then
+  exit 0
+fi
+
+drop=/etc/ssh/sshd_config.d/50-key-only.conf
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+cat >"$tmp" <<'EOF'
+# Managed by dotfiles: SSH only by public key, password login disabled.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PermitRootLogin prohibit-password
+EOF
+
+if [ -f "$drop" ] && cmp -s "$tmp" "$drop"; then
+  exit 0
+fi
+
+if sudo -n true 2>/dev/null; then
+  SUDO=(sudo -n)
+elif [ -t 0 ]; then
+  SUDO=(sudo)
+else
+  echo "[ssh-key-only] нужен sudo/pkexec; пропущено"
+  exit 0
+fi
+
+"${SUDO[@]}" install -Dm644 "$tmp" "$drop"
+if command -v sshd >/dev/null 2>&1; then
+  "${SUDO[@]}" sshd -t || { echo "[ssh-key-only] sshd -t failed" >&2; exit 1; }
+fi
+if systemctl is-active --quiet sshd 2>/dev/null; then
+  "${SUDO[@]}" systemctl reload sshd || true
+elif systemctl is-active --quiet ssh 2>/dev/null; then
+  "${SUDO[@]}" systemctl reload ssh || true
+fi
+echo "[ssh-key-only] вход по паролю в SSH отключён"
+exit 0

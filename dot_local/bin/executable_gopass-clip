@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# gopass-clip — скопировать пароль/секрет из gopass в системный буфер обмена.
+# Использование:
+#   gopass-clip fleet/archlinux-notebook/mflkee
+#   gopass-clip           # выбрать из списка через fzf
+set -euo pipefail
+
+if ! command -v gopass >/dev/null 2>&1; then
+  echo "gopass не найден" >&2
+  exit 1
+fi
+
+copy_to_clipboard() {
+  local data=$1
+  if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-copy >/dev/null 2>&1; then
+    printf '%s' "$data" | wl-copy
+  elif [ -n "${DISPLAY:-}" ] && command -v xclip >/dev/null 2>&1; then
+    printf '%s' "$data" | xclip -selection clipboard
+  else
+    echo "Нет графического буфера обмена (нужен WAYLAND_DISPLAY или DISPLAY)" >&2
+    return 1
+  fi
+}
+
+if [ "$#" -gt 0 ]; then
+  path="$*"
+else
+  if ! command -v fzf >/dev/null 2>&1; then
+    echo "Использование: gopass-clip <путь-в-gopass>" >&2
+    exit 2
+  fi
+  path="$(
+    gopass ls --flat 2>/dev/null \
+      | grep -v '/$' \
+      | fzf --prompt='gopass > ' --height=80% --reverse --no-multi
+  )" || exit 0
+fi
+
+[ -n "${path:-}" ] || exit 0
+
+if ! secret="$(gopass show -o "$path" 2>/dev/null)"; then
+  echo "Не удалось прочитать секрет: $path" >&2
+  exit 1
+fi
+
+copy_to_clipboard "$secret"
+echo "Скопировано в буфер: $path"

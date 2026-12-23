@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# ssh-key-restore — восстановить SSH-ключ флота из gopass на новой машине.
+# Копирует fleet/ssh/id_ed25519 и .pub в ~/.ssh (старые файлы сохраняет в .bak).
+set -euo pipefail
+umask 077
+
+if ! command -v gopass >/dev/null 2>&1; then
+  echo "gopass не найден" >&2
+  exit 1
+fi
+
+key="$(gopass show -o fleet/ssh/id_ed25519 2>/dev/null)" || {
+  echo "В gopass нет fleet/ssh/id_ed25519" >&2
+  exit 1
+}
+pub="$(gopass show -o fleet/ssh/id_ed25519.pub 2>/dev/null)" || {
+  echo "В gopass нет fleet/ssh/id_ed25519.pub" >&2
+  exit 1
+}
+
+install -d -m 700 "$HOME/.ssh"
+for name in id_ed25519 id_ed25519.pub; do
+  target="$HOME/.ssh/$name"
+  if [ -e "$target" ]; then
+    cp -p "$target" "$target.bak-$(date +%Y%m%d-%H%M%S)"
+  fi
+done
+
+printf '%s\n' "$key" > "$HOME/.ssh/id_ed25519"
+printf '%s\n' "$pub" > "$HOME/.ssh/id_ed25519.pub"
+chmod 600 "$HOME/.ssh/id_ed25519"
+chmod 644 "$HOME/.ssh/id_ed25519.pub"
+echo "SSH-ключ восстановлен в ~/.ssh/id_ed25519"
+ssh-keygen -lf "$HOME/.ssh/id_ed25519.pub"
