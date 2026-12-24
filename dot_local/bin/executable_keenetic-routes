@@ -1,0 +1,691 @@
+#!/usr/bin/env python3
+"""Обновление антифильтр-маршрутов на роутерах Keenetic через RCI.
+
+Источник маршрутов: https://github.com/shlima/keneetic-antifilter
+(routes/all-ipv4-*.bat, формат `route ADD ... MASK ... 0.0.0.0 :: rem <service>`).
+
+Примеры:
+  keenetic-routes list
+  keenetic-routes status mflkee38
+  keenetic-routes update mflkee38 --dry-run
+  keenetic-routes update mflkee38
+  keenetic-routes update mflkee-home --no-pull
+  keenetic-routes restore mflkee38 ~/.local/state/keenetic-routes/...json
+
+Пароль: gopass show -o <router.gopass> либо env KEENETIC_ROUTER_PASSWORD.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import datetime as dt
+import glob
+import hashlib
+import http.cookiejar
+import json
+import os
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+REPO_URL = "https://github.com/shlima/keneetic-antifilter.git"
+DEFAULT_REPO = Path.home() / "tools" / "keneetic-antifilter"
+STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "keenetic-routes"
+
+# Пароли в gopass. Секретов здесь нет.
+ROUTERS = {
+    "mflkee38": {
+        "aliases": ["giga", "mflkee-giga"],
+        "url": "https://mflkee.keenetic.link",
+        "gopass": "router/mflkee38",
+        "desc": "Keenetic Giga (KN-1010), LAN mflkee38",
+    },
+    "mflkee-home": {
+        "aliases": ["home", "hero", "hero-4g"],
+        "url": "https://mflkee-home.crazedns.ru",
+        "gopass": "router/mflkee-home",
+        "desc": "Keenetic Hero 4G (KN-2310), home",
+    },
+    "mkair": {
+        "aliases": ["office", "mkair-office", "speedster"],
+        "url": "https://mkair.crazedns.ru",
+        "gopass": "router/mkair-office",
+        "desc": "Keenetic Speedster (KN-3013), office",
+    },
+    "netcraze-17": {
+        "aliases": ["netcraze", "netcraze-speedster"],
+        "url": "https://netcraze-17.crazedns.ru",
+        "gopass": "router/netcraze-17",
+        "desc": "Netcraze Speedster (NC-3013)",
+    },
+}
+
+VPN_TYPES = {"Wireguard", "OpenVPN", "L2TP", "PPTP", "SSTP", "IPSec", "UsbQmi"}
+ROUTE_RE = re.compile(r"^\s*route\s+ADD\s+(\S+)\s+MASK\s+(\S+)\s+(\S+)\s+::\s*rem\s*(.*?)\s*$", re.I)
+
+
+class AppError(RuntimeError):
+    pass
+
+
+class AuthError(AppError):
+    pass
+
+
+def resolve_router(name: str) -> tuple[str, dict]:
+    low = name.strip().lower()
+    if low in ROUTERS:
+        return low, ROUTERS[low]
+    for key, cfg in ROUTERS.items():
+        if low in {a.lower() for a in cfg.get("aliases", [])} or low == cfg["desc"].lower():
+            return key, cfg
+    names = ", ".join(sorted(ROUTERS))
+    raise AppError(f"Неизвестный роутер: {name}. Доступны: {names}")
+
+
+def resolve_ipv4(host: str, port: int = 443) -> list[str]:
+    """IPv4 через системный DNS; если только AAAA/пусто — DoH Cloudflare/Google."""
+    ips: list[str] = []
+    try:
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+        for info in infos:
+            ip = info[4][0]
+            if ip not in ips:
+                ips.append(ip)
+    except OSError:
+        pass
+    if ips:
+        return ips
+
+    # Некоторые KeenDNS-имена (например mflkee.keenetic.link) локальный резолвер
+    # отдаёт только как AAAA, а IPv4 есть в публичном DNS.
+    urls = [
+        f"https://cloudflare-dns.com/dns-query?name={urllib.parse.quote(host)}&type=A",
+        f"https://dns.google/resolve?name={urllib.parse.quote(host)}&type=A",
+    ]
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers={"accept": "application/dns-json", "user-agent": "keenetic-routes/1"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.load(resp)
+            for ans in data.get("Answer", []):
+                if ans.get("type") == 1:
+                    ip = ans.get("data")
+                    if ip and ip not in ips:
+                        ips.append(ip)
+        except Exception:
+            continue
+        if ips:
+            return ips
+    raise AppError(f"Не удалось найти IPv4 для {host} (ни системный DNS, ни DoH)")
+
+
+class KClient:
+    def __init__(self, base_url: str):
+        self.base_url = base_url.rstrip("/")
+        parsed = urllib.parse.urlparse(self.base_url)
+        self.host = parsed.hostname or ""
+        self.scheme = parsed.scheme
+        self.port = parsed.port or (443 if self.scheme == "https" else 80)
+
+        self.ips = resolve_ipv4(self.host, self.port)
+        self.ip = self.ips[0]
+        self._orig_getaddrinfo = socket.getaddrinfo
+        orig = self._orig_getaddrinfo
+        host = self.host
+
+        def patched(hostname, port, *args, **kwargs):
+            if isinstance(hostname, bytes):
+                hostname = hostname.decode()
+            if hostname == host:
+                return orig(self.ip, port, *args, **kwargs)
+            return orig(hostname, port, *args, **kwargs)
+
+        socket.getaddrinfo = patched
+
+        cj = http.cookiejar.CookieJar()
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(cj),
+            urllib.request.HTTPSHandler(context=ctx),
+        )
+
+    def __del__(self):
+        try:
+            socket.getaddrinfo = self._orig_getaddrinfo
+        except Exception:
+            pass
+
+    def request_raw(self, method: str, path: str, data=None, raw_body=None, headers=None):
+        hdrs = {"User-Agent": "Mozilla/5.0", "Accept": "application/json, text/plain, */*"}
+        if headers:
+            hdrs.update(headers)
+        body = raw_body
+        if data is not None:
+            body = json.dumps(data).encode()
+            hdrs.setdefault("Content-Type", "application/json")
+        req = urllib.request.Request(self.base_url + path, data=body, method=method, headers=hdrs)
+        try:
+            with self.opener.open(req, timeout=30) as resp:
+                return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), e.read().decode("utf-8", "replace")
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            # Попробуем следующий IPv4, если их несколько
+            if len(self.ips) > 1 and self.ip == self.ips[0]:
+                self.ip = self.ips[1]
+                return self.request_raw(method, path, data=data, raw_body=raw_body, headers=headers)
+            raise AppError(f"HTTP {method} {self.base_url}{path}: {e}")
+
+    def auth(self, login: str, password: str):
+        st, hdr, raw = self.request_raw("GET", "/auth")
+        if st == 200:
+            return
+        if st != 401:
+            raise AuthError(f"GET /auth → {st}: {raw[:200]}")
+        low = {k.lower(): v for k, v in hdr.items()}
+        realm = low.get("x-ndm-realm")
+        challenge = low.get("x-ndm-challenge")
+        if not realm or not challenge:
+            raise AuthError("GET /auth: нет X-NDM-Realm / X-NDM-Challenge")
+        md5 = hashlib.md5(f"{login}:{realm}:{password}".encode()).hexdigest()
+        sha = hashlib.sha256((challenge + md5).encode()).hexdigest()
+        st, hdr, raw = self.request_raw("POST", "/auth", {"login": login, "password": sha})
+        if st != 200:
+            raise AuthError(f"POST /auth → {st}: неверный логин/пароль или роутер не принял аутентификацию")
+
+    def get_json(self, path: str, expect_status: int | None = 200):
+        st, hdr, raw = self.request_raw("GET", path)
+        if expect_status is not None and st != expect_status:
+            raise AppError(f"GET {path} → {st}: {raw[:300]}")
+        if not raw:
+            return None
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as e:
+            raise AppError(f"GET {path}: не JSON ({e}): {raw[:300]}")
+
+    def batch(self, queries: list):
+        st, hdr, raw = self.request_raw("POST", "/rci/", queries)
+        if st != 200:
+            raise AppError(f"POST /rci/ → {st}: {raw[:300]}")
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return raw
+
+    def save_config(self, quiet: bool = True):
+        res = self.batch([{"system": {"configuration": {"save": {}}}}])
+        if not quiet:
+            print("  config:", _status_messages(res))
+        return res
+
+    def upload_fui(self, port: str, path: Path):
+        boundary = "----WebKitFormBoundary" + uuid.uuid4().hex[:16]
+        data = path.read_bytes()
+        parts = [
+            f'--{boundary}\r\nContent-Disposition: form-data; name="port"\r\n\r\n{port}\r\n'.encode(),
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="Filedata"; '
+                f'filename="{path.name}"\r\nContent-Type: application/octet-stream\r\n\r\n'
+            ).encode()
+            + data
+            + b"\r\n",
+            f"--{boundary}--\r\n".encode(),
+        ]
+        body = b"".join(parts)
+        st, hdr, raw = self.request_raw(
+            "POST",
+            "/fui",
+            raw_body=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        if st != 200:
+            raise AppError(f"POST /fui → {st}: {raw[:300]}")
+
+    def import_routes(self, interface: str, path: Path):
+        st, hdr, raw = self.request_raw("POST", "/rci/ip/route/import", {"interface": interface, "save": ""})
+        if st != 200:
+            raise AppError(f"POST /rci/ip/route/import → {st}: {raw[:300]}")
+        try:
+            j = json.loads(raw)
+            port = j["port"]["port"]
+        except Exception:
+            raise AppError(f"POST /rci/ip/route/import: нет port в ответе: {raw[:300]}")
+        self.upload_fui(port, path)
+        last = None
+        deadline = time.time() + 180
+        while time.time() < deadline:
+            time.sleep(0.5)
+            st, hdr, raw = self.request_raw("GET", "/rci/ip/route/import")
+            if st == 404:
+                return last or "done"
+            if st != 200:
+                raise AppError(f"GET /rci/ip/route/import → {st}: {raw[:300]}")
+            try:
+                jj = json.loads(raw)
+            except Exception:
+                last = raw
+                continue
+            if jj.get("continued"):
+                last = jj
+                continue
+            last = jj
+            return jj
+        raise AppError("Таймаут ожидания импорта маршрутов (180 с)")
+
+
+def _status_messages(obj) -> list[str]:
+    out: list[str] = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("status"), list):
+                for s in x["status"]:
+                    if isinstance(s, dict):
+                        out.append(f"{s.get('status','?')}: {s.get('message','')}".strip())
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(obj)
+    return out
+
+
+def get_password(router_key: str, cfg: dict) -> tuple[str, str]:
+    login = "admin"
+    env_pw = os.environ.get("KEENETIC_ROUTER_PASSWORD")
+    if env_pw:
+        return login, env_pw
+    if shutil.which("gopass"):
+        try:
+            r = subprocess.run(
+                ["gopass", "show", "-o", cfg["gopass"]],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            if r.returncode == 0 and r.stdout.strip():
+                return login, r.stdout.strip()
+        except subprocess.TimeoutExpired:
+            raise AppError("gopass не ответил за 20 с (заперт gpg-agent/pinentry). Разблокируй gopass или задай KEENETIC_ROUTER_PASSWORD.")
+        except Exception:
+            pass
+    raise AppError(
+        f"Нет пароля для {router_key}. Сохрани в gopass: gopass insert {cfg['gopass']} "
+        "или передай KEENETIC_ROUTER_PASSWORD."
+    )
+
+
+def prepare_repo(repo: Path, pull: bool = True) -> list[Path]:
+    if not repo.exists():
+        if shutil.which("git") is None:
+            raise AppError("git не установлен")
+        print(f"Клонирую {REPO_URL} → {repo}")
+        r = subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(repo)], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise AppError(f"git clone failed: {r.stderr.strip()}")
+    elif pull:
+        r = subprocess.run(["git", "-C", str(repo), "pull", "--ff-only"], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise AppError(f"git pull failed: {r.stderr.strip() or r.stdout.strip()}")
+        out = (r.stdout or "").strip()
+        if out:
+            print("git:", out.splitlines()[-1] if len(out.splitlines()) > 1 else out)
+    files = sorted(Path(p) for p in glob.glob(str(repo / "routes" / "all-ipv4-*.bat")))
+    if not files:
+        raise AppError(f"Нет файлов routes/all-ipv4-*.bat в {repo}")
+    return files
+
+
+def parse_route_files(files: list[Path]):
+    expected: dict[tuple, str] = {}
+    total_lines = 0
+    categories = collections.Counter()
+    per_file = []
+    for path in files:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        n = 0
+        for line in lines:
+            if not line.strip():
+                continue
+            m = ROUTE_RE.match(line)
+            if not m:
+                raise AppError(f"Непонятная строка в {path.name}: {line[:120]}")
+            network, mask, gateway, comment = m.groups()
+            n += 1
+            total_lines += 1
+            key = route_key(network, mask)
+            expected[key] = comment.strip()
+            categories[comment.strip()] += 1
+        per_file.append((path, n))
+    return expected, total_lines, categories, per_file
+
+
+def route_key(network: str, mask: str):
+    if mask == "255.255.255.255":
+        return ("host", network)
+    return ("network", network, mask)
+
+
+def router_route_key(r: dict):
+    if r.get("host"):
+        return ("host", r["host"])
+    if r.get("network"):
+        return ("network", r.get("network"), r.get("mask"))
+    return None
+
+
+def fetch_routes(client: KClient) -> list[dict]:
+    data = client.get_json("/rci/ip/route")
+    if isinstance(data, dict) and "route" in data:
+        data = data["route"]
+    if not isinstance(data, list):
+        raise AppError(f"Неожиданный ответ /rci/ip/route: {str(data)[:200]}")
+    return data
+
+
+def fetch_interfaces(client: KClient) -> dict:
+    data = client.get_json("/rci/show/interface")
+    return data if isinstance(data, dict) else {}
+
+
+def vpn_interfaces(ifaces: dict) -> list[tuple[str, dict]]:
+    out = []
+    for name, info in ifaces.items():
+        if not isinstance(info, dict):
+            continue
+        typ = info.get("type") or ""
+        if typ in VPN_TYPES and info.get("state") == "up":
+            out.append((name, info))
+    out.sort(key=lambda kv: (0 if kv[1].get("type") == "Wireguard" else 1, kv[0]))
+    return out
+
+
+def detect_interface(client: KClient, routes: list[dict], known_comments: set[str], override: str | None) -> tuple[str, str]:
+    if override:
+        return override, "задан --interface"
+    known = [(r.get("interface"), r.get("comment")) for r in routes if r.get("comment") in known_comments and r.get("interface")]
+    if known:
+        c = collections.Counter(i for i, _ in known)
+        name, count = c.most_common(1)[0]
+        # Если явно доминирует один интерфейс с антифильтр-маршрутами — берём его
+        if count >= max(1, sum(c.values()) // 2):
+            return name, f"по существующим антифильтр-маршрутам ({count} шт.)"
+    ifaces = vpn_interfaces(fetch_interfaces(client))
+    if len(ifaces) == 1:
+        name, info = ifaces[0]
+        return name, f"единственный активный VPN ({info.get('type')} {info.get('description','')})"
+    if not ifaces:
+        raise AppError("Нет активных VPN-интерфейсов; укажи --interface вручную")
+    names = ", ".join(f"{n} ({i.get('type')} {i.get('description','')})" for n, i in ifaces)
+    raise AppError(f"Несколько активных VPN-интерфейсов: {names}. Укажи --interface явно.")
+
+
+def backup_routes(router_key: str, routes: list[dict]) -> Path:
+    STATE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = STATE_DIR / f"{router_key}-{ts}.json"
+    path.write_text(json.dumps(routes, ensure_ascii=False, indent=1), encoding="utf-8")
+    path.chmod(0o600)
+    return path
+
+
+def delete_routes(client: KClient, routes: list[dict], interface: str, chunk: int = 200):
+    to_del = [r for r in routes if r.get("interface") == interface and r.get("index")]
+    if not to_del:
+        print(f"  На {interface} нет маршрутов для удаления.")
+        return 0
+    print(f"  Удаляю {len(to_del)} маршрутов с {interface}...")
+    done = 0
+    for i in range(0, len(to_del), chunk):
+        part = to_del[i : i + chunk]
+        queries = [{"ip": {"route": {"index": r["index"], "no": True}}} for r in part]
+        res = client.batch(queries)
+        msgs = _status_messages(res)
+        errs = [m for m in msgs if m.startswith("error")]
+        if errs:
+            raise AppError(f"Ошибка удаления маршрутов: {errs[:3]}")
+        done += len(part)
+        print(f"    удалено {done}/{len(to_del)}")
+    return len(to_del)
+
+
+def add_routes_from_backup(client: KClient, routes: list[dict], interface: str | None = None, chunk: int = 200):
+    cleaned = []
+    for r in routes:
+        if interface and r.get("interface") != interface:
+            continue
+        item = {"gateway": r.get("gateway", "0.0.0.0"), "auto": r.get("auto", True), "comment": r.get("comment", "")}
+        if r.get("interface"):
+            item["interface"] = r["interface"]
+        if r.get("host"):
+            item["host"] = r["host"]
+        else:
+            item["network"] = r.get("network")
+            item["mask"] = r.get("mask")
+        if r.get("reject"):
+            item["reject"] = True
+        if r.get("disable"):
+            item["disable"] = True
+        cleaned.append(item)
+    done = 0
+    for i in range(0, len(cleaned), chunk):
+        part = cleaned[i : i + chunk]
+        res = client.batch([{"ip": {"route": x}} for x in part])
+        msgs = _status_messages(res)
+        errs = [m for m in msgs if m.startswith("error")]
+        if errs:
+            raise AppError(f"Ошибка восстановления маршрутов: {errs[:3]}")
+        done += len(part)
+        print(f"    добавлено {done}/{len(cleaned)}")
+    return len(cleaned)
+
+
+def cmd_list(_args):
+    print(f"{'Имя':<14} {'KeenDNS':<42} {'Модель / LAN':<42} gopass")
+    for key, cfg in ROUTERS.items():
+        print(f"{key:<14} {cfg['url']:<42} {cfg['desc']:<42} {cfg['gopass']}")
+
+
+def cmd_status(args):
+    key, cfg = resolve_router(args.router)
+    login, password = get_password(key, cfg)
+    print(f"Роутер: {key} — {cfg['desc']}")
+    print(f"URL: {cfg['url']}")
+    client = KClient(args.url or cfg["url"])
+    print(f"IPv4: {client.ip}")
+    client.auth(login, password)
+    ver = client.get_json("/rci/show/version") or {}
+    print(f"Модель: {ver.get('model') or ver.get('device')}; прошивка: {ver.get('title')} ({ver.get('release')})")
+    try:
+        nd = client.get_json("/rci/show/ndns") or {}
+        print(f"KeenDNS: {nd.get('name')}.{nd.get('domain')} (access={nd.get('access')}, xns={nd.get('xns')}, address={nd.get('address')})")
+    except AppError:
+        pass
+    ifaces = fetch_interfaces(client)
+    names = sorted(ifaces)
+    vpn = vpn_interfaces(ifaces)
+    print("VPN-интерфейсы (up):")
+    if vpn:
+        for name, info in vpn:
+            print(f"  {name:<14} {info.get('type'):<10} {info.get('description','')}  {info.get('address','')}")
+    else:
+        print("  (нет)")
+    routes = fetch_routes(client)
+    by_if = collections.Counter(r.get("interface") or "(default)" for r in routes)
+    print(f"Статических маршрутов: {len(routes)}; по интерфейсам: {dict(by_if)}")
+    by_comment = collections.Counter(r.get("comment") or "(без комментария)" for r in routes)
+    if by_comment:
+        print("По сервисам:", ", ".join(f"{k}={v}" for k, v in by_comment.most_common(12)))
+
+
+def cmd_update(args):
+    key, cfg = resolve_router(args.router)
+    repo = Path(args.repo).expanduser() if args.repo else DEFAULT_REPO
+    files = prepare_repo(repo, pull=not args.no_pull)
+    expected, total_lines, categories, per_file = parse_route_files(files)
+    print(f"Роутер: {key} — {cfg['desc']}")
+    print(f"Репозиторий: {repo} (файлов: {len(files)}, строк: {total_lines}, уникальных маршрутов: {len(expected)})")
+    print("Файлы:", ", ".join(f"{p.name} ({n})" for p, n in per_file))
+    print("Сервисы:", ", ".join(f"{k}={v}" for k, v in categories.most_common()))
+
+    login, password = get_password(key, cfg)
+    client = KClient(args.url or cfg["url"])
+    print(f"RCI: {args.url or cfg['url']} (IPv4 {client.ip})")
+    client.auth(login, password)
+    ver = client.get_json("/rci/show/version") or {}
+    print(f"Модель: {ver.get('model') or ver.get('device')}; прошивка: {ver.get('title')}")
+
+    routes_before = fetch_routes(client)
+    interface, why = detect_interface(client, routes_before, set(categories.keys()), args.interface)
+    ifaces = fetch_interfaces(client)
+    info = ifaces.get(interface, {})
+    if not info:
+        raise AppError(f"Интерфейс {interface} не найден в show/interface")
+    if info.get("type") not in VPN_TYPES or info.get("state") != "up":
+        raise AppError(
+            f"Интерфейс {interface} не активен или не VPN: type={info.get('type')} state={info.get('state')}. "
+            "Укажи --interface явно или подними VPN."
+        )
+    print(f"Целевой VPN-интерфейс: {interface} ({info.get('type')} {info.get('description','')}, {info.get('address','')}) — {why}")
+    before_target = [r for r in routes_before if r.get("interface") == interface]
+    print(f"Сейчас маршрутов на {interface}: {len(before_target)} (всего {len(routes_before)})")
+    backup = backup_routes(key, routes_before)
+    print(f"Бэкап: {backup}")
+    if args.dry_run:
+        print("DRY-RUN: изменения на роутере не вносились.")
+        return
+
+    if before_target:
+        delete_routes(client, routes_before, interface)
+        client.save_config()
+        routes_mid = fetch_routes(client)
+        left = [r for r in routes_mid if r.get("interface") == interface]
+        if left:
+            raise AppError(f"После удаления на {interface} осталось {len(left)} маршрутов; остановлено")
+    else:
+        print(f"  На {interface} маршрутов нет — удалять нечего.")
+
+    for path, n in per_file:
+        print(f"Импорт {path.name} ({n} строк) → {interface}...")
+        res = client.import_routes(interface, path)
+        msgs = _status_messages(res)
+        for m in msgs:
+            print("  ", m)
+    client.save_config()
+    print("Конфигурация сохранена.")
+
+    routes_after = fetch_routes(client)
+    actual = {router_route_key(r): r for r in routes_after if r.get("interface") == interface}
+    actual.pop(None, None)
+    missing = [k for k in expected if k not in actual]
+    extra = [k for k in actual if k not in expected]
+    print(f"Итог: на {interface} маршрутов {len(actual)} (ожидалось уникальных {len(expected)})")
+    print("По сервисам:", ", ".join(f"{k}={v}" for k, v in collections.Counter(r.get('comment') for r in actual.values()).most_common()))
+    if missing:
+        print(f"⚠️ Не хватает {len(missing)} маршрутов, например: {missing[:5]}")
+    if extra:
+        print(f"⚠️ Лишних {len(extra)} маршрутов, например: {extra[:5]}")
+    if missing or extra:
+        raise AppError(f"Проверка не сошлась. Бэкап: {backup}. Откат: keenetic-routes restore {key} {backup}")
+    print("✓ Маршруты обновлены и проверены.")
+
+
+def cmd_restore(args):
+    key, cfg = resolve_router(args.router)
+    backup = Path(args.backup).expanduser()
+    if not backup.is_file():
+        raise AppError(f"Файл бэкапа не найден: {backup}")
+    routes_backup = json.loads(backup.read_text(encoding="utf-8"))
+    if not isinstance(routes_backup, list):
+        raise AppError("Бэкап должен быть JSON-списком маршрутов")
+    login, password = get_password(key, cfg)
+    client = KClient(args.url or cfg["url"])
+    client.auth(login, password)
+    current = fetch_routes(client)
+    interfaces = {r.get("interface") for r in routes_backup if r.get("interface")}
+    if args.interface:
+        interfaces = {args.interface}
+    if not interfaces:
+        raise AppError("В бэкапе нет интерфейсов; укажи --interface")
+    print(f"Восстановление {key} из {backup}; интерфейсы: {', '.join(sorted(interfaces))}")
+    for iface in sorted(interfaces):
+        to_del = [r for r in current if r.get("interface") == iface and r.get("index")]
+        if to_del:
+            print(f"  Удаляю {len(to_del)} текущих маршрутов с {iface}...")
+            for i in range(0, len(to_del), 200):
+                part = to_del[i : i + 200]
+                res = client.batch([{"ip": {"route": {"index": r["index"], "no": True}}} for r in part])
+                errs = [m for m in _status_messages(res) if m.startswith("error")]
+                if errs:
+                    raise AppError(f"Ошибка удаления: {errs[:3]}")
+        print(f"  Добавляю маршруты из бэкапа на {iface}...")
+        add_routes_from_backup(client, routes_backup, iface)
+    client.save_config()
+    after = fetch_routes(client)
+    print("Готово. Маршрутов сейчас:", len(after))
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="keenetic-routes", description="Антифильтр-маршруты на Keenetic через RCI")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sp = sub.add_parser("list", help="Список роутеров (без обращения к ним)")
+    sp.set_defaults(func=cmd_list)
+
+    sp = sub.add_parser("status", help="Живой статус роутера: VPN-интерфейсы и маршруты")
+    sp.add_argument("router")
+    sp.add_argument("--url", help="Переопределить URL RCI (например http://192.168.1.1)")
+    sp.set_defaults(func=cmd_status)
+
+    sp = sub.add_parser("update", help="Обновить маршруты из репозитория на активном VPN-интерфейсе")
+    sp.add_argument("router")
+    sp.add_argument("--repo", help=f"Локальный путь репозитория (по умолчанию {DEFAULT_REPO})")
+    sp.add_argument("--no-pull", action="store_true", help="Не делать git pull (использовать локальную копию)")
+    sp.add_argument("--interface", help="Явно задать VPN-интерфейс (например Wireguard0)")
+    sp.add_argument("--url", help="Переопределить URL RCI")
+    sp.add_argument("--dry-run", action="store_true", help="Показать план без изменений на роутере")
+    sp.set_defaults(func=cmd_update)
+
+    sp = sub.add_parser("restore", help="Откатить маршруты из JSON-бэкапа")
+    sp.add_argument("router")
+    sp.add_argument("backup")
+    sp.add_argument("--interface", help="Ограничить одним интерфейсом")
+    sp.add_argument("--url", help="Переопределить URL RCI")
+    sp.set_defaults(func=cmd_restore)
+    return p
+
+
+def main():
+    parser = build_parser()
+    args = parser.parse_args()
+    try:
+        args.func(args)
+    except AuthError as e:
+        print(f"Ошибка аутентификации: {e}", file=sys.stderr)
+        if "401" in str(e):
+            print("Проверь пароль (gopass/KEENETIC_ROUTER_PASSWORD) или сохранённый вход в Zen.", file=sys.stderr)
+        sys.exit(2)
+    except AppError as e:
+        print(f"Ошибка: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
