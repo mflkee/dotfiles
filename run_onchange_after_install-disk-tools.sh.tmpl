@@ -1,0 +1,40 @@
+{{- $has_niri := false -}}
+{{- if hasKey .machines .chezmoi.hostname -}}
+{{-   $has_niri = (index .machines .chezmoi.hostname).has_niri -}}
+{{- end -}}
+{{- if not $has_niri -}}
+#!/usr/bin/env bash
+echo "Not a desktop machine, skipping disk GUI packages."
+exit 0
+{{- else -}}
+#!/usr/bin/env bash
+# vim: ft=bash
+# GUI-утилиты для дисков и флешек (GNOME Disks + GParted).
+# Идемпотентно, не падает в non-interactive dsync.
+set -uo pipefail
+
+command -v pacman >/dev/null 2>&1 || exit 0
+
+PACKAGES=(gnome-disk-utility gparted)
+MISSING=()
+for pkg in "${PACKAGES[@]}"; do
+  pacman -Q "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
+done
+
+if [ "${#MISSING[@]}" -eq 0 ]; then
+  exit 0
+fi
+
+if sudo -n true 2>/dev/null; then
+  SUDO=(sudo -n)
+elif [ -t 0 ]; then
+  SUDO=(sudo)
+else
+  echo "[disk-tools] sudo требует пароль/TTY; пропущено: ${MISSING[*]}"
+  exit 0
+fi
+
+"${SUDO[@]}" pacman -S --needed --noconfirm "${MISSING[@]}"
+echo "[disk-tools] установлены: ${MISSING[*]}"
+exit 0
+{{- end }}
