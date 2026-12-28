@@ -34,35 +34,19 @@ Hub = archlinux-server (Syncthing-хаб + dsync QUIC UDP `0.0.0.0:42069`); dsyn
 | Имя | Тип | Зачем |
 |-----|-----|-------|
 | `obsidian` | local | Чтение/запись vault |
-| `github` | local | Репозитории |
 | `netbird` | local | Управление пирами NetBird |
 | `sync-ops` | local | Syncthing (`st-*`) + dsync (`dsync-*`, `overview`). Источник: `scripts/sync-ops-mcp.js` |
 | `gmail` | local | Почта для скилла `finance-manager` (`~/Documents/finance_manager/mcp/gmail-mcp.js`) |
-| `duckdb` | local | SQL-анализ (`mcp-server-duckdb`, `/tmp/opencode/data/analysis.duckdb`) |
-| `playwright` | local | Браузерная автоматизация (headless chromium) |
 | `context7` | remote | Актуальная дока библиотек/фреймворков (`https://mcp.context7.com/mcp`) |
-| `blender` | local | **disabled по умолчанию** — управление живым Blender (`uvx mcp-for-blender`, аддон `blender_mcp.py`, сокет 9876). Включать через `/mcps`, когда Blender запущен |
-| `zen` | remote | **включён по умолчанию** — Zen-браузер (`http://127.0.0.1:8877/mcp`). Источник: `~/projects/zen-mcp` (MV2-расширение + systemd user `zen-mcp.service`). Нужен запущенный Zen с расширением; на машинах без Zen сервер просто отвечает ошибкой подключения — выключать через `/mcps` |
-| `shadcn` | local | **disabled по умолчанию** — `npx -y shadcn@latest mcp`. Требует `components.json` в cwd; включать проектным конфигом (см. ниже) |
+| `zen` | remote | Zen-браузер (`http://127.0.0.1:8877/mcp`). Источник: `~/projects/zen-mcp` (MV2-расширение + systemd user `zen-mcp.service`). Нужен запущенный Zen с расширением |
+| `niri-computer-use` | local | Только на машинах с niri (`$has_niri`) |
 
-### Включить shadcn в проекте
+Удалены при чистке: `github`, `duckdb`, `playwright`, `blender`, `shadcn` (и провайдер `routerai`).
 
-У большинства проектов `components.json` лежит во вложенной папке (`frontend/`, `web/`), поэтому
-один глобальный `--cwd` не подходит. Положи `<проект>/opencode.json`:
+## Модели и субагенты
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "servers": {
-      "shadcn": {
-        "type": "local",
-        "command": ["npx", "-y", "shadcn@latest", "mcp", "--cwd", "frontend"]
-      }
-    }
-  }
-}
-```
+- Оркестратор (дефолтная модель): `opencode-go/kimi-k3.1-pro`.
+- Воркеры (субагенты `explore`, `general`, `sync`): `opencode-go/kimi-k3.2-flash`.
 
 ## dsync
 

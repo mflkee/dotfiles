@@ -5,6 +5,7 @@ description: |
   "почему не синкается", "разберись с конфликтами", "добавь папку в syncthing
   и расшарь", "переименуй/удали папку", "dsync push и статус".
 mode: all
+model: opencode-go/kimi-k3.2-flash
 color: "#2ea8a8"
 ---
 
