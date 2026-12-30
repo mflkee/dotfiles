@@ -45,8 +45,8 @@ Hub = archlinux-server (Syncthing-хаб + dsync QUIC UDP `0.0.0.0:42069`); dsyn
 
 ## Модели и субагенты
 
-- Оркестратор (дефолтная модель): `opencode-go/kimi-k3.1-pro`.
-- Воркеры (субагенты `explore`, `general`, `sync`): `opencode-go/kimi-k3.2-flash`.
+- Везде `opencode-go/deepseek-v4.1-flash` (дефолт + субагенты `explore`, `general`, `sync`).
+- Kimi K3.1 Pro в роли основной модели слишком быстро жжёт лимит: он billed на каждом шаге главного цикла.
 
 ## dsync
 
