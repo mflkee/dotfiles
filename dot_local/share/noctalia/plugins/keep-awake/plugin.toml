@@ -1,0 +1,30 @@
+id = "mflkee/keep-awake"
+name = "Не спать (Keep Awake)"
+version = "1.0.0"
+plugin_api = 3
+author = "mflkee"
+license = "MIT"
+icon = "coffee"
+description = "Кнопка в баре, которая блокирует сон ноутбука и автоблокировку экрана, чтобы не останавливался учебный стенд."
+tags = ["system", "power", "asutp"]
+
+[[widget]]
+id = "guard"
+entry = "keep_awake.luau"
+
+  [[widget.setting]]
+  key = "show_label"
+  type = "bool"
+  label_key = "settings.show_label.label"
+  description_key = "settings.show_label.description"
+  default = true
+
+  [[widget.setting]]
+  key = "refresh_seconds"
+  type = "int"
+  label_key = "settings.refresh_seconds.label"
+  description_key = "settings.refresh_seconds.description"
+  default = 2
+  min = 1
+  max = 30
+  step = 1

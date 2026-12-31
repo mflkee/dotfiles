@@ -1,0 +1,37 @@
+{
+  "status": {
+    "on": "On (sleep and auto-lock inhibited)",
+    "off": "Off (normal power management)",
+    "on_label": "Keep awake"
+  },
+  "state": {
+    "blocked": "Blocked (even with lid closed)",
+    "allowed": "Allowed",
+    "paused": "Paused (swayidle stopped)",
+    "active": "Active (10 min idle timeout)",
+    "available": "Works (manual lock button)"
+  },
+  "tooltip": {
+    "title": "Keep Awake mode",
+    "sleep": "System sleep",
+    "idle_lock": "Idle screen lock",
+    "manual_lock": "Manual screen lock",
+    "click": "Left click",
+    "click_action": "toggle mode (right click for info)"
+  },
+  "notify": {
+    "title": "Keep Awake",
+    "on": "Enabled: laptop will not sleep or auto-lock. Lab stand keeps running.",
+    "off": "Disabled: normal sleep and 10-min auto-lock restored."
+  },
+  "settings": {
+    "show_label": {
+      "label": "Show label when active",
+      "description": "Show text next to coffee icon when Keep Awake is active"
+    },
+    "refresh_seconds": {
+      "label": "State poll interval (sec)",
+      "description": "How often to re-check swayidle and sleep inhibitor state"
+    }
+  }
+}

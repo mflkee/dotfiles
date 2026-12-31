@@ -43,6 +43,7 @@ dot_config/qt6ct/colors/
 .local/share/noctalia/plugins/*
 !.local/share/noctalia/plugins/opencode-go-usage/
 !.local/share/noctalia/plugins/awgq/
+!.local/share/noctalia/plugins/keep-awake/
 .config/nvim/.git
 .config/nvim/nvim-pack-lock.json
 dot_config/nvim/lua/matugen.lua

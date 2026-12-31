@@ -5,7 +5,7 @@
 # файл был источником истины, соответствующий ключ из state надо убрать.
 
 [plugins]
-enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq", "goodroot/noctwhspr", "ayagmar/niri-computer-use" ]
+enabled = [ "noctalia/bongocat", "mflkee/opencode-go-usage", "mflkee/awgq", "goodroot/noctwhspr", "ayagmar/niri-computer-use", "mflkee/keep-awake" ]
 
 # Встроенный локскрин Noctalia на archlinux-notebook ВЫКЛЮЧЕН: сессию лочит
 # отдельный gtklock (systemd user unit swayidle.service + keybind gtklock).
@@ -59,10 +59,18 @@ end = [
     "brightness",
     "battery",
     "ncu",
+    "wake",
     "control-center",
     "session",
     "keyboard_layout"
 ]
+
+# Кнопка «Не спать»: блокирует сон ноутбука и автоблокировку экрана (swayidle),
+# чтобы учебный стенд CODESYS↔ESP32 не останавливался, когда пользователь отошёл.
+[widget.wake]
+type = "mflkee/keep-awake:guard"
+show_label = true
+refresh_seconds = 2
 start = [ "launcher", "wallpaper", "workspaces", "oc-usage" ]
 
 [widget.ncu]

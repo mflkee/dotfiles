@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# keep-awake-ctl - режим «Не спать» для кнопки бара Noctalia (виджет mflkee/keep-awake).
+#
+# ON (защита включена):
+#   1) останавливает user-сервис swayidle.service -> отключается автоблокировка
+#      экрана через gtklock по таймеру 10 мин и хук блокировки перед сном.
+#      Ручная блокировка (кнопка в меню / хоткей) продолжает работать.
+#   2) запускает transient user-сервис с systemd-inhibit (режим block) на сон
+#      и закрытие крышки (sleep:handle-lid-switch) -> ноутбук не уходит в сон
+#      ни от таймера, ни при закрытии крышки (даже от батареи).
+#
+# OFF (обычный режим): останавливает ингибитор и запускает swayidle.service обратно.
+# После перезагрузки ноутбука режим сбрасывается в OFF (transient unit исчезает).
+
+set -u
+
+SVC_INHIBIT="keep-awake-inhibit.service"
+SVC_IDLE="swayidle.service"
+
+is_inhibitor_active() {
+  [ "$(systemctl --user is-active "$SVC_INHIBIT" 2>/dev/null)" = "active" ]
+}
+
+is_idle_stopped() {
+  [ "$(systemctl --user is-active "$SVC_IDLE" 2>/dev/null)" != "active" ]
+}
+
+is_on() {
+  is_inhibitor_active && is_idle_stopped
+}
+
+cmd_on() {
+  systemctl --user stop "$SVC_IDLE" 2>/dev/null || true
+  if ! is_inhibitor_active; then
+    systemd-run --user --unit="$SVC_INHIBIT" --quiet \
+      --description="Keep Awake: block system sleep and lid suspend (Noctalia bar)" \
+      systemd-inhibit --what=sleep:handle-lid-switch --mode=block \
+        --who="Keep Awake (Noctalia bar)" --why="User enabled Keep Awake toggle in bar" \
+        /usr/bin/sleep infinity
+  fi
+  sleep 0.2
+}
+
+cmd_off() {
+  systemctl --user stop "$SVC_INHIBIT" 2>/dev/null || true
+  systemctl --user start "$SVC_IDLE"
+  sleep 0.2
+}
+
+case "${1:-status}" in
+  on) cmd_on ;;
+  off) cmd_off ;;
+  toggle) if is_on; then cmd_off; else cmd_on; fi ;;
+  status) ;;
+  *) echo "usage: keep-awake-ctl {on|off|toggle|status}" >&2; exit 2 ;;
+esac
+
+if is_on; then echo "on"; else echo "off"; fi
