@@ -20,6 +20,7 @@ dot_config/mimeapps.list
 dot_config/noctalia/plugins/
 dot_config/niri/noctalia.kdl
 dot_config/gtklock/noctalia.css
+dot_config/gtklock/wallpapers.css
 dot_config/alacritty/themes/
 dot_config/btop/themes/
 dot_config/cava/themes/

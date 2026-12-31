@@ -1,7 +1,10 @@
 /* gtklock: цвета берутся из noctalia.css (шаблон Noctalia), фон — текущие
-   системные обои через симлинк ~/.config/gtklock/wallpaper (его обновляет
-   ~/.local/bin/gtklock-lock перед запуском gtklock). */
+   системные обои. ~/.local/bin/gtklock-lock перед запуском gtklock
+   обновляет симлинк ~/.config/gtklock/wallpaper (фолбэк для неизвестного
+   выхода) и генерирует wallpapers.css с правилами window#<коннектор> для
+   каждого монитора (gtklock называет окно именем выхода). */
 @import url("noctalia.css");
+@import url("wallpapers.css");
 
 window {
     background-image: url("/home/mflkee/.config/gtklock/wallpaper");
