@@ -15,7 +15,7 @@ local function setting(key, fallback)
   return value
 end
 
-local SHOW_LABEL = setting("show_label", true) ~= false
+local SHOW_LABEL = setting("show_label", false) == true
 local REFRESH_MS = math.max(1000, (tonumber(setting("refresh_seconds", 2)) or 2) * 1000)
 
 local CTL = noctalia.expandPath("~/.local/bin/keep-awake-ctl")
@@ -35,12 +35,12 @@ render = function()
     barWidget.setGlyphColor(COLOR_ON)
     barWidget.setText("")
   elseif state == "on" then
-    barWidget.setGlyph("coffee")
+    barWidget.setGlyph("lock-open")
     barWidget.setColor(COLOR_ON)
     barWidget.setGlyphColor(COLOR_ON)
     barWidget.setText(SHOW_LABEL and noctalia.tr("status.on_label") or "")
   else
-    barWidget.setGlyph("coffee-off")
+    barWidget.setGlyph("lock")
     barWidget.setColor(COLOR_OFF)
     barWidget.setGlyphColor(COLOR_OFF)
     barWidget.setText("")

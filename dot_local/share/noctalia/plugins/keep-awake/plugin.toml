@@ -17,7 +17,7 @@ entry = "keep_awake.luau"
   type = "bool"
   label_key = "settings.show_label.label"
   description_key = "settings.show_label.description"
-  default = true
+  default = false
 
   [[widget.setting]]
   key = "refresh_seconds"

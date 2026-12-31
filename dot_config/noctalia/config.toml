@@ -65,13 +65,14 @@ end = [
     "keyboard_layout"
 ]
 
+start = [ "launcher", "wallpaper", "workspaces", "oc-usage" ]
+
 # Кнопка «Не спать»: блокирует сон ноутбука и автоблокировку экрана (swayidle),
 # чтобы учебный стенд CODESYS↔ESP32 не останавливался, когда пользователь отошёл.
 [widget.wake]
 type = "mflkee/keep-awake:guard"
-show_label = true
+show_label = false
 refresh_seconds = 2
-start = [ "launcher", "wallpaper", "workspaces", "oc-usage" ]
 
 [widget.ncu]
 type = "ayagmar/niri-computer-use:indicator"
